@@ -1,6 +1,6 @@
 # PDF ticket drafts (#109)
 
-Ticket import accepts a PDF or pasted ticket text for a saved trip. Review and correct the proposed fields, then choose **Use times in itinerary**. Select the matching connection and choose **Apply reviewed times** to update its draft departure and arrival. For a new connection, add its stops in the editor first. Only **Save trip** writes the itinerary. Booking references, traveller names and seat numbers remain temporary review fields.
+Ticket import accepts a PDF or pasted ticket text for a saved trip. Review and correct the proposed fields, then choose **Use times in itinerary**. Select the matching connection and choose **Apply reviewed times** to update its draft departure and arrival. For a new connection, add its stops in the editor first. The editor keeps the connection unchanged if a ticket time falls in a skipped or repeated clock-change hour, or if arrival is at or before departure. Only **Save trip** writes the itinerary. Booking references, traveller names and seat numbers remain temporary review fields.
 
 ## Design and entry point
 

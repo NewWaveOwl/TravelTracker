@@ -754,6 +754,7 @@ public partial class NewTrip : IAsyncDisposable
     TicketReviewDraft? reviewedTicket;
     int ticketConnection;
 
+    /** Applies reviewed ticket times to the chosen draft connection after checking their local times and order. */
     void ApplyTicketTimes()
     {
         if (busy || reviewedTicket is not { } ticket || ticketConnection < 1 || ticketConnection >= draft.Stops.Count) return;
@@ -768,9 +769,16 @@ public partial class NewTrip : IAsyncDisposable
         var departure = Local("departure");
         var arrival = Local("arrival");
         if (sourceZone.IsInvalidTime(departure) || sourceZone.IsInvalidTime(arrival) ||
-            sourceZone.Id != targetZone.Id && (sourceZone.IsAmbiguousTime(departure) || sourceZone.IsAmbiguousTime(arrival)))
+            sourceZone.IsAmbiguousTime(departure) || sourceZone.IsAmbiguousTime(arrival))
         {
             errors = ["These ticket times fall in a clock change. Check the times and time zone on the ticket before applying them."];
+            return;
+        }
+        var departureUtc = TimeZoneInfo.ConvertTimeToUtc(departure, sourceZone);
+        var arrivalUtc = TimeZoneInfo.ConvertTimeToUtc(arrival, sourceZone);
+        if (arrivalUtc <= departureUtc)
+        {
+            errors = ["Ticket arrival must be after departure."];
             return;
         }
         var leg = draft.LegTo(ticketConnection);
@@ -783,8 +791,8 @@ public partial class NewTrip : IAsyncDisposable
         }
         else
         {
-            var start = TimeZoneInfo.ConvertTime(new DateTimeOffset(departure, sourceZone.GetUtcOffset(departure)), targetZone);
-            var end = TimeZoneInfo.ConvertTime(new DateTimeOffset(arrival, sourceZone.GetUtcOffset(arrival)), targetZone);
+            var start = TimeZoneInfo.ConvertTime(new DateTimeOffset(departureUtc), targetZone);
+            var end = TimeZoneInfo.ConvertTime(new DateTimeOffset(arrivalUtc), targetZone);
             leg.Departure = start.DateTime;
             leg.Arrival = end.DateTime;
             leg.DepartureOffset = new(start.DateTime, draft.TimeZone, start.Offset);
