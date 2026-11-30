@@ -91,7 +91,7 @@ public sealed class HistoryTests : BunitContext
     }
 
     [Fact]
-    public void SharePublishesOnlyDistinctItineraryPlacesAndRetriesUnconfirmedOnes()
+    public void ShareRequiresConfirmationAndRetriesOnlyPlacesWithoutConfirmedResponses()
     {
         var summary = new TripSummaryDto(Guid.NewGuid(), "Weekend", Now, Now.AddDays(1));
         var hotel = new TripPlaceDto(Guid.NewGuid(), "accommodation", "Hotel", "", 10m, 20m);
@@ -117,11 +117,18 @@ public sealed class HistoryTests : BunitContext
         Assert.Empty(writes);
         Assert.Single(page.FindAll(".history-share"));
         page.Find(".history-share button").Click();
+        Assert.Empty(writes);
+        page.FindAll(".history-share button").Single(button => button.TextContent == "Cancel").Click();
+        Assert.Empty(writes);
+        page.Find(".history-share button").Click();
+        page.FindAll(".history-share button").Single(button => button.TextContent == "Confirm sharing").Click();
         var expected = new[] { $"/api/v1/accommodations/{hotel.PlaceId:D}/share",
             $"/api/v1/attractions/{museum.PlaceId:D}/share", $"/api/v1/route-points/{station.PlaceId:D}/share" };
         Assert.Equal(expected, writes);
         Assert.Contains("Museum", page.Find(".history-share [role=alert]").TextContent);
         page.Find(".history-share button").Click();
+        Assert.Equal(expected, writes);
+        page.FindAll(".history-share button").Single(button => button.TextContent == "Confirm sharing").Click();
         Assert.Equal(expected.Append(expected[1]), writes);
         Assert.True(page.Find(".history-share button").HasAttribute("disabled"));
     }

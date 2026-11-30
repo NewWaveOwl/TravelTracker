@@ -38,7 +38,8 @@ namespace TravelTracker.Transport.Data.Migrations
                 column: "OwnerId");
 
             migrationBuilder.RenameTable(name: "RoutePoints", newName: "CatalogueRoutePoints");
-            // A host from before this migration only knows the public catalogue.
+            // Older hosts can read shared points during rollout. Their inserts through the view
+            // default to IsShared = false and fail, so drain old route-point writers before migrating.
             migrationBuilder.Sql("""
                 CREATE VIEW "RoutePoints" AS
                 SELECT "Id", "PublicId", "Type", "Name", "Address", "Latitude", "Longitude", "SourceId"

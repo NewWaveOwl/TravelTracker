@@ -13,7 +13,18 @@
                 <li>@place.Name (@TypeLabel(place.Type)) @if (shared.Contains((place.Type, place.PlaceId))) { <span>· Shared</span> }</li>
             }
         </ul>
-        <button type="button" disabled="@(busy || shared.Count == places.Length)" @onclick="ShareAsync">@(busy ? "Sharing…" : shared.Count == places.Length ? "Places shared" : "Share to global catalogue")</button>
+        @if (confirming)
+        {
+            <p>Publish the remaining places to the global catalogue? You can’t undo this.</p>
+            <div class="actions">
+                <button type="button" class="secondary" @onclick="() => confirming = false">Cancel</button>
+                <button type="button" @onclick="ShareAsync">Confirm sharing</button>
+            </div>
+        }
+        else
+        {
+            <button type="button" disabled="@(busy || shared.Count == places.Length)" @onclick="() => confirming = true">@(busy ? "Sharing…" : shared.Count == places.Length ? "Places shared" : "Share to global catalogue")</button>
+        }
         @if (failures.Count > 0)
         {
             <div class="trip-alert failure" role="alert">
@@ -31,6 +42,7 @@
     readonly HashSet<(string, Guid)> shared = [];
     readonly List<string> failures = [];
     readonly CancellationTokenSource closed = new();
+    bool confirming;
     bool busy;
 
     protected override void OnInitialized()
@@ -41,9 +53,11 @@
 
     static string TypeLabel(string type) => type == "transport_stop" ? "transport stop" : type;
 
+    /** Publishes the remaining itinerary places after the traveller confirms. */
     async Task ShareAsync()
     {
-        if (busy) return;
+        if (busy || !confirming) return;
+        confirming = false;
         busy = true;
         failures.Clear();
         var token = closed.Token;
