@@ -4,7 +4,7 @@ The Settings service owns its Domain, Data and Api projects and its PostgreSQL d
 
 ## Start independently
 
-Install the .NET 10 SDK and run PostgreSQL with a dedicated `traveltracker_settings` database. Configure the service through environment variables or local secret storage; do not commit connection strings with credentials or service tokens.
+Install the .NET 11 SDK and run PostgreSQL with a dedicated `traveltracker_settings` database. Configure the service through environment variables or local secret storage; do not commit connection strings with credentials or service tokens.
 
 ```powershell
 $env:ConnectionStrings__Settings = 'Host=localhost;Database=traveltracker_settings'
