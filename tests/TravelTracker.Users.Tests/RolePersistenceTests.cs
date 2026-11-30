@@ -102,10 +102,10 @@ public sealed class RolePersistenceTests
         var admin = await repository.BootstrapAsync(Issuer, "admin", default);
         var traveller = await Traveller(database, "traveller", "traveller");
         await using (var update = database.Context())
-            await update.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"UserAccounts\" SET \"Status\" = 'banned' WHERE \"UserId\" = {traveller.PublicId}");
+            await update.Database.ExecuteSqlAsync($"UPDATE \"UserAccounts\" SET \"Status\" = 'banned' WHERE \"UserId\" = {traveller.PublicId}");
         Assert.Equal("invalid", (await repository.ChangeRoleAsync(Issuer, "admin", traveller.PublicId, "administrator", "traveller", "Cannot promote a banned account", default)).Code);
         await using (var update = database.Context())
-            await update.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"UserAccounts\" SET \"Status\" = 'deactivated' WHERE \"UserId\" = {admin!.PublicId}");
+            await update.Database.ExecuteSqlAsync($"UPDATE \"UserAccounts\" SET \"Status\" = 'deactivated' WHERE \"UserId\" = {admin!.PublicId}");
         Assert.Null(await repository.ListForAdministratorAsync(Issuer, "admin", default));
         Assert.Equal("forbidden", (await repository.ChangeRoleAsync(Issuer, "admin", traveller.PublicId, "administrator", "traveller", "Inactive actor denied", default)).Code);
     }
@@ -126,7 +126,7 @@ public sealed class RolePersistenceTests
         Assert.Equal(attempts[0], attempts[1]);
         Assert.All(attempts, account => Assert.Equal(UserRole.User, account.Role));
         await using (var update = database.Context())
-            await update.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"UserAccounts\" SET \"Username\" = 'traveller', \"Status\" = 'banned' WHERE \"UserId\" = {attempts[0].PublicId}");
+            await update.Database.ExecuteSqlAsync($"UPDATE \"UserAccounts\" SET \"Username\" = 'traveller', \"Status\" = 'banned' WHERE \"UserId\" = {attempts[0].PublicId}");
         var repeated = await database.Profiles().GetOrCreateAsync(new ProviderIdentity(Issuer, "traveller"), DateTimeOffset.UtcNow, default);
         Assert.Equal(UserStatus.Banned, repeated.Status);
         Assert.Equal(UserRole.User, repeated.Role);
@@ -174,7 +174,7 @@ public sealed class RolePersistenceTests
         var identity = new ProviderIdentity(Issuer, subject);
         await database.Profiles().GetOrCreateAsync(identity, DateTimeOffset.UtcNow, default);
         await using var update = database.Context();
-        await update.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"UserAccounts\" SET \"Username\" = {username}, \"NormalizedUsername\" = {username.ToUpperInvariant()} WHERE \"Subject\" = {subject} AND \"Issuer\" = {Issuer}");
+        await update.Database.ExecuteSqlAsync($"UPDATE \"UserAccounts\" SET \"Username\" = {username}, \"NormalizedUsername\" = {username.ToUpperInvariant()} WHERE \"Subject\" = {subject} AND \"Issuer\" = {Issuer}");
         return (await database.Profiles().FindByProviderIdentityAsync(identity, default))!;
     }
 

@@ -66,7 +66,7 @@ public sealed class PrivacyPersistenceTests
         var stale = await repository.GetByIdAsync(id);
         Assert.NotNull(stale);
         Assert.Equal(1, await second.ServiceProvider.GetRequiredService<AttractionsDbContext>().Database
-            .ExecuteSqlInterpolatedAsync($"DELETE FROM \"Attractions\" WHERE \"PublicId\" = {id}"));
+            .ExecuteSqlAsync($"DELETE FROM \"Attractions\" WHERE \"PublicId\" = {id}"));
         stale.Name = "Stale replacement";
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => repository.UpdateAsync(stale));
         Assert.Null(await other.GetByIdAsync(id));

@@ -23,7 +23,7 @@ public sealed class CredentialRepository(IDbContextFactory<UsersDbContext> facto
     {
         await using var database = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-        await database.Database.ExecuteSqlInterpolatedAsync(
+        await database.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock({EntityIdGenerator.ProvisioningLock})", cancellationToken);
         var normalized = Normalize(username);
         if (await database.Accounts.AnyAsync(item => item.NormalizedUsername == normalized, cancellationToken)) return null;

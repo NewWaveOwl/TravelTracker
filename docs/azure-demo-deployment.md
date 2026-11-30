@@ -59,7 +59,7 @@ Sources: [registry pricing](https://azure.microsoft.com/en-us/pricing/details/co
 
 ## Provision and deploy
 
-Requirements: .NET 10 SDK, PowerShell 7.2+, Azure CLI and Bicep, plus a completed
+Requirements: .NET 11 SDK, PowerShell 7.2+, Azure CLI and Bicep, plus a completed
 local `.traveltracker-launch.json` setup with a valid public project key, runtime
 database role and local Supabase root certificate. The existing service databases
 must already have the required schema. Keep passwords out of source and chat.

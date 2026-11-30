@@ -34,7 +34,7 @@ The existing one-project/resource-file layout and former 30-case limit are histo
 - Each test creates and disposes its own factory, client and stores. No shared mutable state, no ordering dependence.
 - There is no fixed cap on test count. Coverage must be meaningful: every public behavior, validation boundary and failure path in the change gets a test. Never delete useful coverage to reduce a count, and never pad with duplicates. Do not hide a matrix in a loop; each `[InlineData]` row counts as a discovered case.
 - Services are tested in isolation. A service test host replaces other services with fakes or stubbed `HttpClient` handlers, and the frontend is tested against the services' HTTP contract only, never their internals or databases.
-- Only create a new test project when a new service or client needs one: .NET 10 xUnit under `tests/`, added to the solution, with only the references it needs. Add `Microsoft.AspNetCore.Mvc.Testing` for HTTP tests; check which package versions exist instead of guessing. If `Program` must be visible to `WebApplicationFactory`, use a dedicated `public partial class Program` file.
+- Only create a new test project when a new service or client needs one: .NET 11 xUnit under `tests/`, added to the solution, with only the references it needs. Add `Microsoft.AspNetCore.Mvc.Testing` for HTTP tests; check which package versions exist instead of guessing. If `Program` must be visible to `WebApplicationFactory`, use a dedicated `public partial class Program` file.
 - Replace external services and configuration in the test host. No credentials, cloud services or production databases in routine tests.
 
 ## Responsibilities by level

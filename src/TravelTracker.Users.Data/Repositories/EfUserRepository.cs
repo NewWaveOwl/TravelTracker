@@ -40,7 +40,7 @@ public sealed class EfUserRepository(IDbContextFactory<UsersDbContext> factory, 
         var candidate = UserAccount.CreateAdministrator(new ProviderIdentity(issuer, subject), PersistedNow());
         await using var database = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-        await database.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({EntityIdGenerator.ProvisioningLock})", cancellationToken);
+        await database.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({EntityIdGenerator.ProvisioningLock})", cancellationToken);
         var consumed = await database.Bootstrap.AsNoTracking().SingleOrDefaultAsync(entry => entry.Id == 1, cancellationToken);
         if (consumed is not null)
         {
@@ -79,7 +79,7 @@ public sealed class EfUserRepository(IDbContextFactory<UsersDbContext> factory, 
     {
         await using var database = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-        await database.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({EntityIdGenerator.ProvisioningLock})", cancellationToken);
+        await database.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({EntityIdGenerator.ProvisioningLock})", cancellationToken);
         if (!await database.Accounts.AnyAsync(entry => entry.Issuer == issuer && entry.Subject == subject && entry.Role == "administrator" && entry.Status == "active", cancellationToken)) return null;
         var rows = await database.Accounts.AsNoTracking().OrderBy(entry => entry.NormalizedUsername).ThenBy(entry => entry.PublicId).ToListAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -104,7 +104,7 @@ public sealed class EfUserRepository(IDbContextFactory<UsersDbContext> factory, 
             return new("invalid", null);
         await using var database = await factory.CreateDbContextAsync(cancellationToken);
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-        await database.Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({EntityIdGenerator.ProvisioningLock})", cancellationToken);
+        await database.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({EntityIdGenerator.ProvisioningLock})", cancellationToken);
         var actor = await database.Accounts.AsNoTracking().SingleOrDefaultAsync(entry => entry.Issuer == actorIssuer && entry.Subject == actorSubject, cancellationToken);
         if (actor is null || actor.Role != "administrator" || actor.Status != "active") return new("forbidden", null);
         var target = await database.Accounts.SingleOrDefaultAsync(entry => entry.PublicId == targetId, cancellationToken);
