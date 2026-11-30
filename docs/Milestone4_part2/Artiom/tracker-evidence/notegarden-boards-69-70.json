@@ -1,0 +1,18 @@
+[
+  {
+    "id": 69,
+    "title": "NoteGarden UI: First-time users cannot tell how to get an account",
+    "description": "<p><strong>Steps to reproduce</strong> </p>\n<ol><li>Open NoteGarden while signed out. </li><li>Select <strong>Sign in</strong>. </li><li>Look for a way to create an account or instructions for obtaining one. </li> </ol>\n<p><strong>Actual:</strong> NoteGarden only offers <strong>Sign in</strong>. The configured Keycloak realm disables self-registration, so the login page asks for existing credentials and gives first-time users no account setup instructions. </p>\n<p><strong>Expected:</strong> The signed-out experience tells new users how to get started. If an administrator provisions accounts, explain how to request access. If self-registration is supported, provide a clear <strong>Create account</strong> entry point. </p><hr><p><strong>Reviewing team:</strong> TravelTracker (Team A peer review)<br><strong>Severity:</strong> P2<br><strong>Area:</strong> Authentication onboarding (UI)<br><strong>Milestone:</strong> <a href=\"https://gabriellarco-jac.github.io/420-5W6-website/docs/project/milestone-4-part-2/\">Milestone 4, Part 2</a> · <a href=\"https://dev.azure.com/2477548/2477548/_workitems/edit/63\">NoteGarden Milestone 4 evidence</a> </p><p><strong>Acceptance criteria</strong> </p><ul><li>The signed-out screen explains where a new user can obtain an account or request access. </li><li>If registration is disabled, the UI explains the supported route to get access. If enabled, the create-account link opens the registration flow. </li> </ul>",
+    "createdBy": "Sova, Artem",
+    "state": "To Do",
+    "url": "https://dev.azure.com/2477548/2477548/_workitems/edit/69"
+  },
+  {
+    "id": 70,
+    "title": "NoteGarden UI: Loading the same garden list twice gets stuck",
+    "description": "<p><strong>Steps to reproduce</strong> </p>\n<ol><li>Sign in and open <strong>Plants in a garden</strong>. </li><li>Enter a valid ID for one of your gardens in <strong>Garden to show</strong> and click <strong>Load list</strong>. </li><li>Wait for the records or the empty state, then click <strong>Load list</strong> again without changing the ID. </li> </ol>\n<p><strong>Actual:</strong> The result is cleared and the list stays on <strong>Loading records…</strong>. The second click sends no request. Reproduced with the rendered client component and a successful empty API response. </p>\n<p><strong>Expected:</strong> Clicking <strong>Load list</strong> again requests the same garden and displays the updated records or empty state. </p><hr><p><strong>Reviewing team:</strong> TravelTracker (Team A peer review)<br><strong>Severity:</strong> P2<br><strong>Area:</strong> UI behavior and regression tests<br><strong>Milestone:</strong> <a href=\"https://gabriellarco-jac.github.io/420-5W6-website/docs/project/milestone-4-part-2/\">Milestone 4, Part 2</a> · <a href=\"https://dev.azure.com/2477548/2477548/_workitems/edit/63\">NoteGarden Milestone 4 evidence</a> </p><p><strong>Acceptance criteria</strong> </p><ul><li>The first load for a valid garden shows its records or an empty result. </li><li>A second load with the same ID sends a new request and displays its result. </li><li>If the second request fails, the list shows an error with a retry option. </li><li>A regression test covers loading the same garden twice. </li> </ul>",
+    "createdBy": "Sova, Artem",
+    "state": "To Do",
+    "url": "https://dev.azure.com/2477548/2477548/_workitems/edit/70"
+  }
+]
