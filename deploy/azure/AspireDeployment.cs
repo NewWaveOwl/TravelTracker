@@ -62,14 +62,27 @@ internal static class AspireDeployment
             await using var connection = new NpgsqlConnection(connectionString);
             await connection.OpenAsync();
             await using var query = new NpgsqlCommand("""SELECT "MigrationId" FROM public."__EFMigrationsHistory" """, connection);
-            await using var rows = await query.ExecuteReaderAsync();
-            while (await rows.ReadAsync()) applied.Add(rows.GetString(0));
+            await using (var rows = await query.ExecuteReaderAsync())
+            {
+                while (await rows.ReadAsync()) applied.Add(rows.GetString(0));
+            }
+            if (expected.SetEquals(applied)) return;
+
+            // Production keeps the legacy Users columns during the rollback window.
+            const string deferred = "20261120022021_UsernameAsLogin";
+            if (service == "Users" && expected.Contains(deferred) &&
+                !applied.Contains(deferred) && applied.SetEquals(expected.Where(id => id != deferred)))
+            {
+                var sql = await File.ReadAllTextAsync(Path.Combine("deploy", "azure", "sql", "verify-users-compatibility.sql"));
+                await using var verify = new NpgsqlCommand(sql, connection);
+                if (await verify.ExecuteScalarAsync() is true) return;
+                throw new InvalidOperationException("Users compatibility schema does not satisfy the release and rollback models.");
+            }
         }
         catch (Exception error) when (error is NpgsqlException or TimeoutException or IOException)
         {
             throw new InvalidOperationException($"Could not verify {service} migration history using verified TLS and the runtime role.");
         }
-        if (!expected.SetEquals(applied))
-            throw new InvalidOperationException($"{service} migration history differs from the release. Missing: {string.Join(", ", expected.Except(applied))}. Resolve schema compatibility before deploying.");
+        throw new InvalidOperationException($"{service} migration history differs from the release. Missing: {string.Join(", ", expected.Except(applied))}. Resolve schema compatibility before deploying.");
     }
 }
