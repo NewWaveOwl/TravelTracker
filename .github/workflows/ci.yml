@@ -9,6 +9,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  cloud-templates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Publish Aspire Azure templates
+        run: |
+          dotnet tool install Aspire.Cli --version 17.0.0 --tool-path "$RUNNER_TEMP/aspire-cli"
+          "$RUNNER_TEMP/aspire-cli/aspire" publish --apphost src/TravelTracker.AppHost/TravelTracker.AppHost.csproj --non-interactive -o "$RUNNER_TEMP/azure-templates"
+      - name: Verify Azure ingress, readiness and secret references
+        shell: pwsh
+        run: |
+          az bicep install --only-show-errors
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/TestAspireCloud.ps1 -TemplateDirectory "$env:RUNNER_TEMP/azure-templates" -Bicep "$env:HOME/.azure/bin/bicep"
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10

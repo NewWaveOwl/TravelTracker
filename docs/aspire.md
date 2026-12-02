@@ -41,6 +41,8 @@ Open `https://localhost:5101/ready` and `https://localhost:5101/health`. Close t
 
 ## Verification on December 2, 2026
 
-The dashboard resource service reported **Healthy** for all seven applications, PostgreSQL, its six databases and the two local authentication parameters. With the AppHost stopped, a separate Users process on an isolated PostgreSQL database returned HTTP 200 from readiness and HTTP 201 for a test account registration. Omitting its required bearer public key failed startup and named the setting. The Release non-PostgreSQL suite passed 1,938 tests and the isolated PostgreSQL suite passed 86 tests.
+The dashboard resource service reported **Healthy** for all seven applications, PostgreSQL, its six databases and the two local authentication parameters. With the AppHost stopped, a separate Users process on an isolated PostgreSQL database returned HTTP 200 from readiness and HTTP 201 for a test account registration. Omitting its required bearer public key failed startup and named the setting. The Release non-PostgreSQL suite passed 1,938 tests and the isolated PostgreSQL suite passed 89 tests, including three multi-service journey cases.
+
+The authenticated local journey passed before and after a full restart. The dashboard recorded frontend, Trips and Users spans for reopening the saved itinerary.
 
 The Windows verification used Aspire 17.0.0 and the Docker CLI connected to Podman’s WSL machine. The Docker-compatible endpoint also supports Aspire’s container file-copy operation on this setup.

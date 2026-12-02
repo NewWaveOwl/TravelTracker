@@ -1,6 +1,8 @@
 #!/usr/bin/env dotnet
 #:property PublishAot=false
 #:include ServiceSession.cs
+#:include AspireDeployment.cs
+#:package Npgsql@11.0.0
 
 using System.Data.Common;
 using System.Diagnostics;
@@ -15,7 +17,7 @@ using System.Text.RegularExpressions;
 // run from the repository root in your own terminal. passwords are prompted privately and are never arguments.
 // infrastructure must already have been provisioned from subscription.bicep.
 
-const string usage = "dotnet run --file deploy/azure/DeployDemo.cs -- --routing-url <https-url> [--resource-group <name>] [--prefix <name>] [--subscription <name>] [--image-tag <tag> | --refresh-only] [--api-min-replicas 0|1] [--apply-migrations]";
+const string usage = "dotnet run --file deploy/azure/DeployDemo.cs -- --routing-url <https-url> [--resource-group <name>] [--prefix <name>] [--subscription <name>] [--image-tag <tag> | --refresh-only] [--api-min-replicas 0|1] [--apply-migrations] [--aspire-deploy | --aspire-check]";
 string[] services = ["Users", "Attractions", "Transport", "Accommodations", "Settings", "Trips", "Frontend"];
 
 if (args is ["--help"])
@@ -26,7 +28,7 @@ if (args is ["--help"])
 
 // argument handling: every option at most once, values never start with "--"
 string[] valueOptions = ["--resource-group", "--prefix", "--subscription", "--routing-url", "--image-tag", "--api-min-replicas"];
-string[] switchOptions = ["--refresh-only", "--apply-migrations"];
+string[] switchOptions = ["--refresh-only", "--apply-migrations", "--aspire-deploy", "--aspire-check"];
 var values = new Dictionary<string, string>();
 var switches = new HashSet<string>();
 for (var index = 0; index < args.Length; index++)
@@ -55,6 +57,14 @@ if (!values.TryGetValue("--routing-url", out var routingUrlArgument)
     return 2;
 }
 
+var useAspire = switches.Contains("--aspire-deploy") || switches.Contains("--aspire-check");
+if (useAspire && (switches.Count != 1 || imageTagArgument is not null ||
+    values.ContainsKey("--api-min-replicas") || prefix != "traveltracker"))
+{
+    Console.Error.WriteLine("Aspire uses the existing traveltracker apps and manages their images and scaling.");
+    return 2;
+}
+
 var repo = Directory.GetCurrentDirectory();
 string? privateDirectory = null;
 try
@@ -71,7 +81,7 @@ try
     InvokeAzure(["account", "set", "--subscription", subscription]);
     using var infrastructureDocument = JsonDocument.Parse(InvokeAzure(["deployment", "group", "show", "--resource-group", resourceGroup, "--name", "traveltracker-infrastructure", "--query", "properties.outputs", "--output", "json"]));
     var infrastructure = infrastructureDocument.RootElement;
-    var launchPath = Path.Combine(repo, ".traveltracker-launch.json");
+    var launchPath = Environment.GetEnvironmentVariable("TRAVELTRACKER_LAUNCH_CONFIG") ?? Path.Combine(repo, ".traveltracker-launch.json");
     if (!File.Exists(launchPath))
         throw new InvalidOperationException("Missing .traveltracker-launch.json; complete the local launcher setup first.");
     var config = JsonSerializer.Deserialize<LaunchConfig>(File.ReadAllText(launchPath), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
@@ -89,6 +99,12 @@ try
         throw new InvalidOperationException("The Standard environment is not ready yet. Wait for infrastructure provisioning to succeed before entering credentials.");
 
     var statePath = Path.Combine(repo, ".artifacts/azure/demo-state.json");
+    if (useAspire)
+    {
+        return await AspireDeployment.RunAsync(config, subscriptionId, resourceGroup, registry, routingUrl,
+            services.Where(service => service != "Frontend"), ReadSecret, switches.Contains("--aspire-check"));
+    }
+
     string imageTag;
     if (refreshOnly)
     {

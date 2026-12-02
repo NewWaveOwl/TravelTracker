@@ -1,6 +1,42 @@
 # Azure demonstration deployment
 
-## Architecture and scope
+## Aspire deployment for Milestone 5
+
+The AppHost publishes the seven existing application names into the existing Standard Container Apps environment, registry and pull identity in Canada Central. The frontend is public. The APIs use internal HTTPS origins, a private certificate mount, and one warm replica each. Azure readiness uses `/ready` on port 8080. Local PostgreSQL and local signing credentials exist only in Aspire run mode.
+
+From the repository root, generate the deployment for inspection without Azure credentials:
+
+```powershell
+aspire publish --non-interactive -o .artifacts/aspire-cloud
+./scripts/TestAspireCloud.ps1 -TemplateDirectory .artifacts/aspire-cloud -Bicep (Get-Command bicep).Source
+```
+
+If Bicep was installed with `az bicep install`, use its executable under the Azure CLI configuration directory instead. The verifier compiles the templates and inspects their ingress, readiness, scaling, registry identity and secret references.
+
+For the existing Azure demo, use the verified deployment entry point below. It reads the untracked launcher setup, resolves the registry, checks the hosted databases using verified TLS, signs in the dedicated service account, verifies its token signature and scope, and derives the approved service subject. The deploy option supplies validated values in the child environment and invokes `aspire deploy --environment Production --non-interactive`. It assigns a fresh credential-version marker so secret rotations start new revisions.
+
+```powershell
+az login
+dotnet run --file deploy/azure/DeployDemo.cs -- --aspire-check --routing-url https://YOUR-ROUTING-ORIGIN
+# After reviewing the changes and authorizing the production rollout:
+dotnet run --file deploy/azure/DeployDemo.cs -- --aspire-deploy --routing-url https://YOUR-ROUTING-ORIGIN
+```
+
+| Input | Where it comes from |
+| --- | --- |
+| Subscription, group, region, registry | Authenticated Azure CLI and existing deployment outputs. Defaults are Azure for Students, `rg-traveltracker-demo`, and Canada Central. |
+| `supabase-url`, `supabase-publishable-key`, `service-email`, hosted DB role, host and root certificate file | Local `.traveltracker-launch.json`, or `TRAVELTRACKER_LAUNCH_CONFIG` pointing to that file. Generate it with the existing launcher’s `--supabase --setup`. |
+| `service-password`, `<service>-connection` for the six APIs | Hidden prompts. Automation can supply `TRAVELTRACKER_DEPLOY_SERVICE_PASSWORD` and `TRAVELTRACKER_DEPLOY_DATABASE_PASSWORD` from a secret store. Each connection uses VerifyFull and the mounted `/app/certs/supabase.crt`. |
+| `database-certificate`, `service-subject`, `users-token`, `credential-version` | The helper reads the certificate and generates the identity, token and rotation inputs from the verified session. |
+| `routing-url` | Existing authenticated Windows routing backend’s HTTPS origin. |
+
+**Cutover and rollback.** Record the current ready revision and immutable image digest for every app. Check the seven generated app templates against Azure with resource-group what-if. After deployment, verify revised image references and readiness, public frontend sign-in, signed-out denial, save and reopen, and service-to-service authorization. To recover a failed application revision, restore its previous image and compatible configuration. Keep the production group, existing registry, certificate and hosted databases available for rollback. Resource-group deletion would also remove the existing demo. For a dedicated disposable deployment, review its resource inventory before using `aspire destroy`.
+
+On December 2 the original seven revisions were running and the public sign-in page returned HTTP 200. The Aspire templates were published and checked locally. Azure resource-group what-if succeeded for each of the seven generated app templates using placeholder secret inputs and the existing images. Each preview targeted one existing app and reported no deletes. Read-only database inspection found that Users is missing the PasswordCredentials and UsernameAsLogin migration records; all five other databases match the release. The original UsernameAsLogin migration drops three account columns. The current Azure revision remains the live baseline pending a data-preserving schema cutover.
+
+## Previous Bicep deployment and operating history
+
+### Architecture and scope
 
 The selected target is **Azure for Students**, **Canada Central**, in a separate
 `rg-traveltracker-demo` resource group. Supabase continues to host Auth and the

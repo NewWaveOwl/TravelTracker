@@ -63,5 +63,9 @@ if (builder.ExecutionContext.IsRunMode)
             .WithEnvironment($"TripReferences__{service}BaseUrl", $"https+http://{name}");
     }
 }
+else
+{
+    CloudDeployment.Configure(builder, apps);
+}
 
 builder.Build().Run();
