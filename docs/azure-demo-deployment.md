@@ -4,6 +4,8 @@
 
 The AppHost publishes the seven existing application names into the existing Standard Container Apps environment, registry and pull identity in Canada Central. The frontend is public. The APIs use internal HTTPS origins, a private certificate mount, and one warm replica each. Azure readiness uses `/ready` on port 8080. Local PostgreSQL and local signing credentials exist only in Aspire run mode.
 
+This follows [Aspire workshop Lesson 09](https://github.com/dotnet-presentations/aspire-workshop/blob/main/workshop/Lesson-09-Deployment/README.md): select the subscription and named environment, package the workloads, push versioned images to the registry, deploy Container Apps revisions, and verify the public frontend. TravelTracker uses the native [Aspire 17 Azure deployment workflow](https://aspire.dev/deployment/azure/) through the verified entry point below. It reuses the demo infrastructure and protects the existing databases. Use `aspire deploy --list-steps` to inspect the pipeline.
+
 From the repository root, generate the deployment for inspection without Azure credentials:
 
 ```powershell
@@ -32,7 +34,7 @@ dotnet run --file deploy/azure/DeployDemo.cs -- --aspire-deploy --routing-url ht
 
 **Cutover and rollback.** Record the current ready revision and immutable image digest for every app. Check the seven generated app templates against Azure with resource-group what-if. After deployment, verify revised image references and readiness, public frontend sign-in, signed-out denial, save and reopen, and service-to-service authorization. To recover a failed application revision, restore its previous image and compatible configuration. Keep the production group, existing registry, certificate and hosted databases available for rollback. Resource-group deletion would also remove the existing demo. For a dedicated disposable deployment, review its resource inventory before using `aspire destroy`.
 
-On December 2 the original seven revisions were running and the public sign-in page returned HTTP 200. The Aspire templates were published and checked locally. Azure resource-group what-if succeeded for each of the seven generated app templates using placeholder secret inputs and the existing images. Each preview targeted one existing app and reported no deletes. Read-only database inspection found that Users is missing the PasswordCredentials and UsernameAsLogin migration records; all five other databases match the release. The original UsernameAsLogin migration drops three account columns. The current Azure revision remains the live baseline pending a data-preserving schema cutover.
+On December 2 the original seven revisions were running and the public sign-in page returned HTTP 200. The Aspire templates were published and checked locally. Azure resource-group what-if succeeded for each of the seven generated app templates using placeholder secret inputs and the existing images. Each preview targeted one existing app and reported no deletes. Read-only database inspection found that Users is missing the PasswordCredentials and UsernameAsLogin migration records; all five other databases match the release. The original UsernameAsLogin migration drops three account columns. The current Azure revision remains the live baseline pending approval for the [rehearsed Users compatibility migration](users-aspire-compatibility.md).
 
 ## Previous Bicep deployment and operating history
 

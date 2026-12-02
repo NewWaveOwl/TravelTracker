@@ -43,6 +43,7 @@ foreach ($name in @('frontend') + $apis) {
     $settings = @{}
     foreach ($setting in $container.env) { $settings[$setting.name] = $setting }
     Assert-Setting ($settings['Supabase__PublishableKey'].secretRef -eq 'publishable-key') "$name provider key"
+    Assert-Setting ([bool]$settings['Deployment__ServiceCredentialVersion'].value) "$name credential rotation"
     if ($frontend) {
         Assert-Setting ($config.ingress.stickySessions.affinity -eq 'sticky') 'frontend session affinity'
         foreach ($api in $apis) {

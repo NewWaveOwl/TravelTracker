@@ -50,6 +50,7 @@ internal static class CloudDeployment
             project.WithEnvironment("ASPNETCORE_HTTP_PORTS", "8080")
                 .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Production")
                 .WithEnvironment("DOTNET_ENVIRONMENT", "Production")
+                .WithEnvironment("Deployment__ServiceCredentialVersion", credentialVersion)
                 .WithEnvironment("ASPNETCORE_FORWARDEDHEADERS_ENABLED", "true")
                 .WithEnvironment("AllowedHosts", "*")
                 .WithEnvironment("Supabase__Url", provider);
@@ -77,8 +78,7 @@ internal static class CloudDeployment
                     project.WithEnvironment("UsersAccess__AllowedServiceSubjects__0", serviceSubject);
                 else
                 {
-                    project.WithEnvironment("Supabase__ServiceEmail", serviceEmail)
-                        .WithEnvironment("Deployment__ServiceCredentialVersion", credentialVersion);
+                    project.WithEnvironment("Supabase__ServiceEmail", serviceEmail);
                     secrets["service-password"] = ("Supabase__ServicePassword", servicePassword);
                     secrets["users-token"] = (name == "trips" ? "TripReferences__UsersServiceAccessToken" : "Users__ServiceAccessToken", serviceToken);
                     if (name == "trips")
