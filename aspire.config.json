@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "src/TravelTracker.AppHost/TravelTracker.AppHost.csproj"
+  }
+}
