@@ -68,8 +68,8 @@ after running the migration twice. Both applications succeeded. All retained
 values matched, both new fields were null for every fixture account, and EF
 history contained seven records.
 
-The deployment predicate returned false on the original schema and true after
-the bridge. On separate disposable copies, changing `PasswordHash` to the wrong
+The deployment predicate rejected the original schema and accepted the schema
+after the bridge. On separate disposable copies, changing `PasswordHash` to the wrong
 type made the predicate and migration reject the schema. A deliberately
 conflicting index caused the entire migration to roll back, including the new
 columns. Two simultaneous applications of the script on the clean legacy state

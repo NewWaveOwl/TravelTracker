@@ -66,12 +66,14 @@ internal static class AspireDeployment
             {
                 while (await rows.ReadAsync()) applied.Add(rows.GetString(0));
             }
-            if (expected.SetEquals(applied)) return;
+            if (service != "Users" && expected.SetEquals(applied)) return;
 
             // Production keeps the legacy Users columns during the rollback window.
             const string deferred = "20261120022021_UsernameAsLogin";
+            if (service == "Users" && applied.Contains(deferred))
+                throw new InvalidOperationException("The current Users rollback image requires the legacy email columns. UsernameAsLogin must remain pending for this cutover.");
             if (service == "Users" && expected.Contains(deferred) &&
-                !applied.Contains(deferred) && applied.SetEquals(expected.Where(id => id != deferred)))
+                applied.SetEquals(expected.Where(id => id != deferred)))
             {
                 var sql = await File.ReadAllTextAsync(Path.Combine("deploy", "azure", "sql", "verify-users-compatibility.sql"));
                 await using var verify = new NpgsqlCommand(sql, connection);

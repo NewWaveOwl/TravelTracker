@@ -1,6 +1,7 @@
 -- Read-only deployment preflight for the bridge between the two Users models.
--- The caller separately requires exact EF history except for UsernameAsLogin.
-SELECT
+-- A compatible schema returns one row. The caller separately checks EF history.
+SELECT true AS users_compatible
+WHERE
     (SELECT count(*) = 4
      FROM pg_catalog.pg_attribute
      WHERE attrelid = 'public."UserAccounts"'::regclass AND NOT attisdropped
@@ -19,5 +20,4 @@ SELECT
           AND i.indexrelid = to_regclass('public."IX_UserAccounts_NormalizedLogin"')
           AND am.amname = 'btree' AND i.indisunique AND i.indisvalid AND i.indisready
           AND i.indnatts = 1 AND a.attname = 'NormalizedLogin'
-          AND pg_catalog.pg_get_expr(i.indpred, i.indrelid) = '("NormalizedLogin" IS NOT NULL)')
-    AS users_compatible;
+          AND pg_catalog.pg_get_expr(i.indpred, i.indrelid) = '("NormalizedLogin" IS NOT NULL)');

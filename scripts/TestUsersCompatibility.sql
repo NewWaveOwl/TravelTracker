@@ -56,3 +56,8 @@ END
 $check$;
 
 \ir ../deploy/azure/sql/verify-users-compatibility.sql
+\if :ROW_COUNT
+    \echo Verified Users deployment compatibility.
+\else
+    DO $$ BEGIN RAISE EXCEPTION 'Users deployment compatibility check failed.'; END $$;
+\endif
