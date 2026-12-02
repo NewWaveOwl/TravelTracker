@@ -3,12 +3,44 @@ using System.Text.RegularExpressions;
 namespace TravelTracker.Frontend.Api;
 
 /**
- * Knows the public base URL of every backend service the frontend talks to.
+ * Builds server-side request URLs for the frontend's API clients.
  *
- * @param urls Service names mapped to their public base URLs.
+ * @param urls Service names mapped to their base URLs for protected requests.
+ * @param useServiceDiscovery Whether anonymous calls use Aspire's ordered HTTPS/HTTP discovery.
  */
-public sealed partial class ServiceDirectory(IReadOnlyDictionary<string, string> urls)
+public sealed partial class ServiceDirectory(IReadOnlyDictionary<string, string> urls, bool useServiceDiscovery = false)
 {
+    private static readonly string[] CoreServices = ["Accommodations", "Attractions", "Settings", "Transport", "Trips", "Users"];
+
+    /**
+     * Reads standalone addresses or constructs the six logical service origins for Aspire.
+     * @param configuration Application settings, including the optional external routing endpoint.
+     * @param production Whether to require every origin and strict HTTPS.
+     * @return A validated directory for the current deployment.
+     */
+    public static ServiceDirectory FromConfiguration(IConfiguration configuration, bool production)
+    {
+        var discover = configuration.GetValue<bool>("TravelTracker:UseServiceDiscovery");
+        Dictionary<string, string> origins;
+        if (discover)
+        {
+            // Aspire writes nested endpoint data under services. The old flat Services keys can
+            // coexist in the case-insensitive configuration tree and must not override discovery.
+            origins = CoreServices.ToDictionary(name => name, name => $"https://{name.ToLowerInvariant()}");
+            if (!string.IsNullOrWhiteSpace(configuration["Services:Routing"]))
+                origins.Add("Routing", configuration["Services:Routing"]!);
+        }
+        else
+        {
+            origins = configuration.GetSection("Services").Get<Dictionary<string, string>>()
+                ?? throw new InvalidOperationException("The Services configuration section is missing.");
+            if (origins.Count == 0)
+                throw new InvalidOperationException("The Services configuration section lists no services.");
+        }
+        Validate(origins, production);
+        return new(origins, discover);
+    }
+
     /**
      * Refuses credential-bearing service URLs and requires all HTTPS destinations in Production.
      * @param services The configured service origins.
@@ -16,10 +48,9 @@ public sealed partial class ServiceDirectory(IReadOnlyDictionary<string, string>
      */
     public static void Validate(IReadOnlyDictionary<string, string> services, bool production)
     {
-        string[] required = ["Accommodations", "Attractions", "Settings", "Transport", "Trips", "Users"];
-        if (services.Keys.Any(service => !required.Contains(service, StringComparer.Ordinal) && service != "Routing"))
+        if (services.Keys.Any(service => !CoreServices.Contains(service, StringComparer.Ordinal) && service != "Routing"))
             throw new InvalidOperationException("Services contains an unsupported service name.");
-        foreach (var service in required.Concat(services.ContainsKey("Routing") ? ["Routing"] : Array.Empty<string>()))
+        foreach (var service in CoreServices.Concat(services.ContainsKey("Routing") ? ["Routing"] : Array.Empty<string>()))
         {
             if (!services.TryGetValue(service, out var address))
             {
@@ -43,7 +74,13 @@ public sealed partial class ServiceDirectory(IReadOnlyDictionary<string, string>
      * @param path The path below the service root, such as /health.
      * @return The absolute URL to request.
      */
-    public string UrlFor(string service, string path) => $"{urls[service].TrimEnd('/')}/{path.TrimStart('/')}";
+    public string UrlFor(string service, string path)
+    {
+        var origin = useServiceDiscovery && CoreServices.Contains(service, StringComparer.Ordinal)
+            ? $"https+http://{service.ToLowerInvariant()}"
+            : urls[service];
+        return $"{origin.TrimEnd('/')}/{path.TrimStart('/')}";
+    }
 
     /**
      * Builds the URL for a request that carries an access token, refusing anything that could leak it.
@@ -64,7 +101,8 @@ public sealed partial class ServiceDirectory(IReadOnlyDictionary<string, string>
             throw new ApiError(FailureKind.Unexpected, "Invalid service configuration.");
         if (baseUri.Scheme != Uri.UriSchemeHttps && !(baseUri.Scheme == Uri.UriSchemeHttp && baseUri.IsLoopback))
             throw new ApiError(FailureKind.Unexpected, "The API requires HTTPS.");
-        return UrlFor(service, path);
+        // Credentials use only the HTTPS discovery endpoint, even when anonymous probes allow HTTP.
+        return $"{url.TrimEnd('/')}/{path.TrimStart('/')}";
     }
 
     [GeneratedRegex("^/api/v1/[a-z0-9/-]+$", RegexOptions.IgnoreCase)]

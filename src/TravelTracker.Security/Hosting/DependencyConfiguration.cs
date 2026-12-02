@@ -8,6 +8,19 @@ namespace TravelTracker.Security.Hosting;
 public static class DependencyConfiguration
 {
     /**
+     * Resolves a known logical service with HTTPS-only discovery because callers attach credentials.
+     * Concrete deployment endpoints continue through their normal validation.
+     * @param builder The consuming API host.
+     * @param key The dependency's address setting.
+     * @param service The expected Aspire resource name.
+     */
+    public static void UseHttpsDiscovery(this WebApplicationBuilder builder, string key, string service)
+    {
+        if (builder.Configuration[key] == $"https+http://{service}")
+            builder.Configuration[key] = $"https://{service}";
+    }
+
+    /**
      * Requires the Users credential (static token or auto-refreshing Supabase service account) and a credential-free HTTPS endpoint in Production.
      * @param builder The dependent service host.
      */

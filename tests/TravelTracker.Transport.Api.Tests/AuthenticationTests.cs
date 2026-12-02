@@ -1,4 +1,6 @@
 using System.Net;
+using Microsoft.AspNetCore.Builder;
+using TravelTracker.Security.Hosting;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -21,6 +23,59 @@ namespace TravelTracker.Transport.Api.Tests;
  */
 public sealed class AuthenticationTests
 {
+    [Fact]
+    public async Task LocalUsersExchange_UsesDiscoveredHttpsAndCachesTheIssuedToken()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
+        builder.Configuration["Users:InternalBaseUrl"] = "https+http://users";
+        builder.Configuration["Users:TokenExchangeSecret"] = new string('x', 48);
+        builder.UseHttpsDiscovery("Users:InternalBaseUrl", "users");
+        builder.AddLocalUsersTokenExchange();
+        builder.Services.AddServiceAccessTokenProvider();
+        var handler = new ServiceTokenExchangeHandler();
+        builder.Services.AddHttpClient("LocalUsersTokenProvider").ConfigurePrimaryHttpMessageHandler(() => handler);
+
+        await using var app = builder.Build();
+        var tokens = app.Services.GetRequiredService<IServiceAccessTokenProvider>();
+        Assert.Equal("issued-token", await tokens.GetTokenAsync(CancellationToken.None));
+        Assert.Equal("issued-token", await tokens.GetTokenAsync(CancellationToken.None));
+        Assert.Equal(1, handler.Requests);
+    }
+
+    [Theory]
+    [InlineData("Production", "https+http://users")]
+    [InlineData("Development", "https+http://another-service")]
+    [InlineData("Development", "http://users")]
+    public void LocalUsersExchange_RejectsUnsafeConfigurationWithoutDisclosingSecret(string environment, string url)
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
+        var secret = new string('x', 48);
+        builder.Configuration["Users:InternalBaseUrl"] = url;
+        builder.Configuration["Users:TokenExchangeSecret"] = secret;
+        builder.UseHttpsDiscovery("Users:InternalBaseUrl", "users");
+        var error = Assert.Throws<InvalidOperationException>(() => builder.AddLocalUsersTokenExchange());
+        Assert.Contains("Users:TokenExchangeSecret", error.Message);
+        Assert.DoesNotContain(secret, error.Message);
+    }
+
+    private sealed class ServiceTokenExchangeHandler : HttpMessageHandler
+    {
+        public int Requests { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Requests++;
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.Equal("https://users/api/v1/auth/service-token", request.RequestUri?.AbsoluteUri);
+            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
+            Assert.Equal(new string('x', 48), request.Headers.Authorization?.Parameter);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new { accessToken = "issued-token", expiresIn = 3600 })
+            });
+        }
+    }
+
     [Theory]
     [InlineData("PublicKey", "")]
     [InlineData("PublicKey", "not a key")]
