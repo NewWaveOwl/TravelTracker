@@ -21,7 +21,7 @@ var smokePublicKey = smokeKey.ExportSubjectPublicKeyInfoPem();
 
 foreach (var (name, port) in hosts)
 {
-    var dll = Path.Combine("src", $"TravelTracker.{name}.Api", "bin", configuration, "net10.0", $"TravelTracker.{name}.Api.dll");
+    var dll = Path.Combine("src", $"TravelTracker.{name}.Api", "bin", configuration, "net11.0", $"TravelTracker.{name}.Api.dll");
     var log = Path.Combine(logs, $"{name}.log");
     if (!File.Exists(dll))
     {

@@ -3,6 +3,7 @@
 **Issue:** [#112](https://github.com/NewWaveOwl/TravelTracker/issues/112), blocked by #111 (M4-15).
 **Owner:** 5unekku. **Milestone:** Milestone 4: Security & Usability.
 **Recorded:** 2026-11-23 against commit `a4f30f9` (the #111 cross-device picture tests).
+**Updated:** 2026-11-30, see [Update 2026-11-30](#update-2026-11-30) for what changed since the first record. The sections above it are the 2026-11-23 record and are not rewritten.
 **Status:** the threat model and test evidence below are recorded from the code and from one local run. The delivery steps and the review record are not complete. Open items are listed at the end; none of them is claimed as resolved.
 
 Identity is built in. The Users API stores a PBKDF2 hash per account in its own PostgreSQL database and signs ES256 access tokens. Other APIs are resource servers that verify those tokens with one configured public key. No external identity provider is used. Supabase is only an optional PostgreSQL host. Details are in [authentication](../authentication.md) and [api](../api.md).
@@ -234,3 +235,70 @@ These are not resolved. Each needs a decision or a fix before submission.
 - Owner checks on every route of the Accommodations, Attractions, Settings and Trips services. Only the routes named in the tables were checked.
 - The Transport role rules recorded in the M4-02 plan.
 - Real deployment TLS, key distribution and key rotation.
+
+## Update 2026-11-30
+
+Checked against `milestone_4` at `fa75792` plus the .NET 11 migration commit `fb4803a` (branch `migrate-dotnet-11`). Where this section and an earlier one disagree, this section is newer.
+
+### Residual risks that changed
+
+| Earlier item | Now | Evidence |
+| --- | --- | --- |
+| 1. No rate limit or lockout on `/api/v1/auth/*` | **Partly addressed, with a known gap.** A username locks for 15 minutes after 5 failed sign-ins inside that window. Unknown usernames count too, so a lock does not reveal which accounts exist. State is in memory and per instance. The tracker holds at most 10,000 usernames and never evicts a locked one. When every tracked entry is locked, `RecordFailure` returns without recording, so a new username, including a real account, is not counted until entries expire (open residual risk [#158](https://github.com/NewWaveOwl/TravelTracker/issues/158), P1). An unauthenticated caller can reach that state with about 50,000 failed sign-ins against 10,000 made-up usernames. There is still no per-address limit in `TravelTracker.Users.Api` (no `RateLimiter` found), and registration is not limited. | PR #156 (merged 2026-11-29). `src/TravelTracker.Users.Api/Services/LoginThrottle.cs`, `AuthController` (`RetryAfter`, `RecordFailure`, `Reset`). `tests/TravelTracker.Users.Tests/LoginThrottleTests.cs`: `FiveFailuresInsideTheWindowLockAndTheLockExpires`, `LockLastsTheFullDurationFromTheFifthFailure`, `AFullTrackerStillLocksNewUsernamesWithoutLockingOthers` (fills the tracker with unlocked entries only, so it does not cover the all-locked case above), `UsernamesKeepIndependentState`. |
+| 2. Service token has no refresh | **Backends now renew it.** The five dependent APIs cache the service token and renew it five minutes before expiry, keeping the static token as a fallback for local development and tests. The Users API still has no refresh route. | PR #142 (merged 2026-11-25). `src/TravelTracker.Security/Authentication/IServiceAccessTokenProvider.cs`. The PR description lists 10 unit tests; they were not re-read here. |
+| 7. Every traveller token carried `users.admin` | **Fixed and merged.** `TokenIssuer` adds `users.admin` only when the account role is administrator. | `src/TravelTracker.Users.Api/Services/TokenIssuer.cs` line 52. `PasswordAuthTests.cs`, `OnlyAdministratorsReceiveTheUsersAdminScope`. |
+
+Items 3, 4, 5, 6, 8, 9, 10 and 11 were not re-checked and stand as recorded.
+
+### Open items from the first record
+
+| Item | State on 2026-11-30 |
+| --- | --- |
+| 5. Rate limiting or lockout decision | Lockout added (see above). Per-address limiting and registration limiting remain a decision. |
+| 7. Merge `admin-scope-by-role` | Done, the scope logic is in `milestone_4`. |
+| 8. Close #100 or record why it stays open | #100 is still OPEN (Christel). PR #135 merged. The reason is not recorded. |
+| 9. Push and merge the #111 commit | Done. #111 is CLOSED and `SecondDeviceWithItsOwnTokenReadsTheReplacedPicture` is in `tests/TravelTracker.Users.Tests/UserPictureApiTests.cs`. |
+| 7 (board). #103 has a PR or its state | #103 is CLOSED (Christel). No PR number was looked up. |
+| 3. `feature/milestone-4-security` | Still no branch of that name locally or on `origin`. |
+| 1, 2. Integration branch and delivery platform | Unresolved here. Recent PRs, including #156 and #160, target `milestone_4` on GitHub. The Lea link and Azure DevOps question remain a team decision. |
+| 4, 6, 10, 11. Other items | Not changed. Items 6 (account deletion and export) and 10 (PostgreSQL category and live manual notes) remain open. |
+
+Board states now: #110 CLOSED, #111 CLOSED, #116 CLOSED, #106, #107, #108, #113, #114, #120, #126 and #127 CLOSED, #104 OPEN (Christel), #122 OPEN (Artiom), #112 and #146 and #148 OPEN (Jimmy). Review of merged PRs by a teammate: #156 was reviewed by NewWaveOwl and the Copilot reviewer, #160 by ChristelEdee, #142 by ChristelEdee. Review text was not read.
+
+### Test results on .NET 11
+
+The repository was migrated to .NET 11 on branch `migrate-dotnet-11` (`fb4803a`): target frameworks, EF Core, Npgsql, ASP.NET Core packages, `global.json` pinned to SDK 11.0.100, CI and scripts. The previous 2026-11-23 run was on .NET 10.
+
+```sh
+dotnet restore TravelTracker.slnx -nologo
+dotnet build TravelTracker.slnx --configuration Release --no-restore -nologo
+dotnet test TravelTracker.slnx -nologo --configuration Release --no-build --no-restore --filter "Category!=PostgreSQL"
+```
+
+Run on 2026-11-30 on SDK 11.0.100. Build: 0 warnings, 0 errors. Tests: all passed, none failed or skipped.
+
+| Test project | Passed |
+| --- | --- |
+| TravelTracker.Accommodations.Domain.Tests | 10 |
+| TravelTracker.Settings.Domain.Tests | 34 |
+| TravelTracker.Api.Tests | 89 |
+| TravelTracker.Trips.Data.Tests | 19 |
+| TravelTracker.Trips.Domain.Tests | 81 |
+| TravelTracker.Users.Domain.Tests | 25 |
+| TravelTracker.Accommodations.Api.Tests | 54 |
+| TravelTracker.Settings.Api.Tests | 79 |
+| TravelTracker.Attractions.Api.Tests | 188 |
+| TravelTracker.Transport.Api.Tests | 147 |
+| TravelTracker.Trips.Api.Tests | 219 |
+| TravelTracker.Users.Tests | 189 |
+| TravelTracker.Frontend.Tests | 768 |
+| **Total** | **1902** |
+
+Not run or not counted:
+
+- The Accommodations, Settings and Users `Data.Tests` projects match no test under this filter.
+- PostgreSQL-category tests were not run (no `TRAVELTRACKER_TEST_POSTGRES`).
+- `TravelTracker.Journey.Tests` is outside the solution and was not run.
+- The manual notes were not run on a live stack. Deployed devices, TLS and key distribution were not tested.
+
+Migration changes that touch security-relevant code paths: `ExecuteSqlInterpolatedAsync` was replaced by `ExecuteSqlAsync` in four repository files and three PostgreSQL test files (same parameterized interpolation). `bunit` moved to 2.15.2 because 2.13.3 pulled a pre-release `Microsoft.Extensions.Validation` with a known moderate vulnerability (GHSA-m28h-pj36-4364). New .NET 11 Blazor analyzers BL0013 and BL0016, and an analyzer crash AD0001, are suppressed in the Frontend and its test project rather than fixed.

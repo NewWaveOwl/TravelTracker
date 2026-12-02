@@ -399,7 +399,7 @@ public sealed class TripRepositoryPostgreSqlTests
             await InsertLegacyTripAsync(context, original);
             await TripsDatabase.InitializeAsync(context);
             Assert.False(context.Database.HasPendingModelChanges());
-            var invalidRevision = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+            var invalidRevision = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
                 $"UPDATE \"Trips\" SET \"Revision\" = {0L} WHERE \"TripId\" = {original.TripId}"));
             Assert.Equal(PostgresErrorCodes.CheckViolation, invalidRevision.SqlState);
             Assert.Equal("CK_Trips_Revision", invalidRevision.ConstraintName);
@@ -436,7 +436,7 @@ public sealed class TripRepositoryPostgreSqlTests
         await TripsDatabase.InitializeAsync(context);
         var trip = Trip.Create("Empty", Paris, Start, Start, false, []);
         await new EfTripRepository(context).AddAsync(trip, OwnerIssuer, "alice");
-        var exception = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync($"""
+        var exception = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync($"""
             INSERT INTO "TripStops" ("TripId", "Sequence", "PlaceId", "PlaceType", "PlaceName", "PlaceAddress", "Latitude", "Longitude")
             VALUES ({trip.TripId}, {sequence}, {Guid.NewGuid()}, {type}, {"Chosen place"}, {""}, {latitude}, {longitude})
             """));
@@ -452,12 +452,12 @@ public sealed class TripRepositoryPostgreSqlTests
      */
     private static async Task InsertLegacyTripAsync(TripsDbContext context, Trip trip)
     {
-        await context.Database.ExecuteSqlInterpolatedAsync($"""
+        await context.Database.ExecuteSqlAsync($"""
             INSERT INTO "Trips" ("TripId", "OwnerIssuer", "OwnerSubject", "Name", "TimeZoneId", "StartAt", "StartOffset", "EndAt", "EndOffset", "IsRoundTrip")
             VALUES ({trip.TripId}, {OwnerIssuer}, {"alice"}, {trip.Name}, {trip.TimeZone.Id}, {trip.Start.ToUniversalTime()}, {trip.Start.Offset}, {trip.End.ToUniversalTime()}, {trip.End.Offset}, {trip.IsRoundTrip})
             """);
         foreach (var leg in trip.Legs)
-            await context.Database.ExecuteSqlInterpolatedAsync($"""
+            await context.Database.ExecuteSqlAsync($"""
                 INSERT INTO "TripLegs" ("TripId", "Sequence", "FromPlaceId", "FromPlaceType", "FromPlaceName", "FromPlaceAddress", "FromLatitude", "FromLongitude", "ToPlaceId", "ToPlaceType", "ToPlaceName", "ToPlaceAddress", "ToLatitude", "ToLongitude", "TransportModeId", "TransportCode", "TransportName", "DepartureAt", "DepartureOffset", "ArrivalAt", "ArrivalOffset")
                 VALUES ({trip.TripId}, {leg.Sequence}, {leg.From.PlaceId}, {leg.From.Type}, {leg.From.Name}, {leg.From.Address}, {leg.From.Latitude}, {leg.From.Longitude}, {leg.To.PlaceId}, {leg.To.Type}, {leg.To.Name}, {leg.To.Address}, {leg.To.Latitude}, {leg.To.Longitude}, {leg.Transport.TransportModeId}, {leg.Transport.Code}, {leg.Transport.Name}, {leg.Departure.ToUniversalTime()}, {leg.Departure.Offset}, {leg.Arrival.ToUniversalTime()}, {leg.Arrival.Offset})
                 """);
@@ -472,7 +472,7 @@ public sealed class TripRepositoryPostgreSqlTests
      * @return Completion after the insert runs.
      */
     private static Task<int> InsertTripAsync(TripsDbContext context, string ownerSubject, DateTimeOffset end) =>
-        context.Database.ExecuteSqlInterpolatedAsync(
+        context.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "Trips" ("TripId", "OwnerIssuer", "OwnerSubject", "Name", "TimeZoneId", "StartAt", "StartOffset", "EndAt", "EndOffset", "IsRoundTrip")
             VALUES ({Guid.CreateVersion7()}, {OwnerIssuer}, {ownerSubject}, {"t"}, {"Europe/Paris"}, {Start.ToUniversalTime()}, {TimeSpan.FromHours(2)}, {end.ToUniversalTime()}, {TimeSpan.FromHours(2)}, {false})

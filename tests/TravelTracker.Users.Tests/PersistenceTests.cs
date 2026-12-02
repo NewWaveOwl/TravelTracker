@@ -57,7 +57,7 @@ public sealed class PersistenceTests
         var repository = database.Repository();
         var first = await repository.BootstrapAsync(Issuer, "account-one", default);
         await using (var context = database.Context())
-            await context.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"UserAccounts\" SET \"Role\" = 'traveller' WHERE \"UserId\" = {first!.PublicId}");
+            await context.Database.ExecuteSqlAsync($"UPDATE \"UserAccounts\" SET \"Role\" = 'traveller' WHERE \"UserId\" = {first!.PublicId}");
         var replay = await repository.BootstrapAsync(Issuer, "account-one", default);
         Assert.Equal(UserRole.User, replay!.Role);
         Assert.Equal(first!.PublicId, replay.PublicId);
@@ -73,7 +73,7 @@ public sealed class PersistenceTests
         var repository = database.Repository();
         var first = await repository.BootstrapAsync(Issuer, "account-one", default);
         await using (var context = database.Context())
-            await context.Database.ExecuteSqlInterpolatedAsync($"DELETE FROM \"UserAccounts\" WHERE \"UserId\" = {first!.PublicId}");
+            await context.Database.ExecuteSqlAsync($"DELETE FROM \"UserAccounts\" WHERE \"UserId\" = {first!.PublicId}");
         Assert.Null(await repository.BootstrapAsync(Issuer, "account-one", default));
         Assert.Null(await repository.BootstrapAsync(Issuer, "account-two", default));
         await using var check = database.Context();

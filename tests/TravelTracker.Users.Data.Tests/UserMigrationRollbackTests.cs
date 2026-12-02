@@ -21,7 +21,7 @@ public sealed partial class UserRepositoryPostgreSqlTests
         await using var context = await CreateFactory(database.ConnectionString).CreateDbContextAsync();
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync(LegacyMigration);
-        await context.Database.ExecuteSqlInterpolatedAsync(
+        await context.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "UserAccounts" ("UserId", "Issuer", "Subject", "Email", "Role", "Status", "CreatedAt")
             VALUES ({Guid.CreateVersion7()}, {"https://issuer.example/"}, {"edited"}, {"verified-edited@example.test"}, {"traveller"}, {"active"}, {CreatedAt}),
@@ -31,7 +31,7 @@ public sealed partial class UserRepositoryPostgreSqlTests
         await migrator.MigrateAsync(UpgradeMigration);
 
         // the owner edits their contact email after the upgrade
-        await context.Database.ExecuteSqlInterpolatedAsync(
+        await context.Database.ExecuteSqlAsync(
             $"""UPDATE "UserAccounts" SET "Email" = {"contact-edited@example.test"}, "UpdatedAt" = {CreatedAt} WHERE "Subject" = {"edited"}""");
 
         await migrator.MigrateAsync(LegacyMigration);

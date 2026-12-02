@@ -36,7 +36,7 @@ Restarts and new frontend revisions require users to sign in again.
 - [infrastructure.bicep](../deploy/azure/infrastructure.bicep) creates a Consumption
   environment, Standard container registry and image-pull identity with AcrPull only.
 - [apps.bicep](../deploy/azure/apps.bicep) configures the seven services.
-- [Deploy-Demo.ps1](../deploy/azure/Deploy-Demo.ps1) publishes Linux images with the
+- [DeployDemo.cs](../deploy/azure/DeployDemo.cs) publishes Linux images with the
   .NET SDK, then prompts privately for the existing service and database passwords.
   Docker Desktop and remote build tasks are not required.
 
@@ -59,7 +59,7 @@ Sources: [registry pricing](https://azure.microsoft.com/en-us/pricing/details/co
 
 ## Provision and deploy
 
-Requirements: .NET 10 SDK, PowerShell 7.2+, Azure CLI and Bicep, plus a completed
+Requirements: .NET 11 SDK, Azure CLI and Bicep, plus a completed
 local `.traveltracker-launch.json` setup with a valid public project key, runtime
 database role and local Supabase root certificate. The existing service databases
 must already have the required schema. Keep passwords out of source and chat.
@@ -80,8 +80,8 @@ az deployment sub what-if --location canadacentral `
 az deployment sub create --location canadacentral `
   --name traveltracker-demo --template-file deploy/azure/subscription.bicep --output none
 
-pwsh -File deploy/azure/Deploy-Demo.ps1 `
-  -RoutingUrl 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS'
+dotnet run --file deploy/azure/DeployDemo.cs -- `
+  --routing-url 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS'
 ```
 
 The script prints the website address and confirms automatic backend service-token
@@ -105,8 +105,8 @@ refreshes their `users.access` bearer token five minutes before expiry. To rotat
 credentials or replica settings without rebuilding images:
 
 ```powershell
-pwsh -File deploy/azure/Deploy-Demo.ps1 -RefreshOnly `
-  -RoutingUrl 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS'
+dotnet run --file deploy/azure/DeployDemo.cs -- --refresh-only `
+  --routing-url 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS'
 ```
 
 This retains the saved image tag, prompts again for credentials, and updates a
@@ -171,12 +171,12 @@ The corrected template uses API `2026-07-01`, creates a new
 All seven images from the first attempt can be reused, with a new service token:
 
 ```powershell
-pwsh -NoProfile -File deploy/azure/Deploy-Demo.ps1 `
-  -RoutingUrl 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS' -ImageTag 'EXISTING-TIMESTAMP-TAG'
+dotnet run --file deploy/azure/DeployDemo.cs -- `
+  --routing-url 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS' --image-tag 'EXISTING-TIMESTAMP-TAG'
 ```
 
-`-ImageTag` checks every image exists before asking for credentials. Do not use
-`-RefreshOnly` until there is a successful deployment and local state file.
+`--image-tag` checks every image exists before asking for credentials. Do not use
+`--refresh-only` until there is a successful deployment and local state file.
 Neither certificate verification nor session affinity is removed as a workaround.
 See [environment modes](https://learn.microsoft.com/en-us/azure/templates/microsoft.app/2026-07-01/managedenvironments)
 and [Express limitations](https://learn.microsoft.com/en-us/azure/container-apps/express-overview).
@@ -214,7 +214,7 @@ journey still require verification. Health and layout checks do not prove these
 behaviors. The first service token expired at `2026-11-24T01:29:58Z` on that initial image.
 A subsequent deployment (`20261124032208`) configured `SupabaseServiceAccessTokenProvider`
 with the dedicated `users.access` service credentials in the five dependent APIs so
-backend tokens renew automatically before expiry without manual `-RefreshOnly` runs.
+backend tokens renew automatically before expiry without manual `--refresh-only` runs.
 
 ### Email confirmation destination
 

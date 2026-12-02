@@ -43,7 +43,7 @@ public sealed class EfAttractionRepository(AttractionsDbContext database) : IAtt
         var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
         try
         {
-            await database.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Attractions\" WHERE \"PublicId\" = {attractionId} FOR UPDATE", cancellationToken);
+            await database.Database.ExecuteSqlAsync($"SELECT 1 FROM \"Attractions\" WHERE \"PublicId\" = {attractionId} FOR UPDATE", cancellationToken);
             return new AttractionWriteSession(transaction);
         }
         catch

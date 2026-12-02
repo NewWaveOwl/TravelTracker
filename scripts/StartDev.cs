@@ -171,7 +171,7 @@ try
         var project = frontend ? "TravelTracker.Frontend" : $"TravelTracker.{service}.Api";
         var folder = Path.Combine(repo, "src", project);
         var origin = service == "Users" ? usersUrl : $"http://localhost:{port}";
-        var start = Dotnet(folder, Path.Combine(folder, "bin", "Debug", "net10.0", project + ".dll"));
+        var start = Dotnet(folder, Path.Combine(folder, "bin", "Debug", "net11.0", project + ".dll"));
         var settings = start.Environment;
         settings["ASPNETCORE_ENVIRONMENT"] = "Development";
         settings["DOTNET_ENVIRONMENT"] = "Development";

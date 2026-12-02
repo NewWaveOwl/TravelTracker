@@ -98,7 +98,7 @@ public sealed class UserRepository(IDbContextFactory<UsersDbContext> factory) : 
         if (existing is not null) return ToAccount(existing);
 
         await using var transaction = await database.Database.BeginTransactionAsync(cancellationToken);
-        await database.Database.ExecuteSqlInterpolatedAsync(
+        await database.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock({EntityIdGenerator.ProvisioningLock})", cancellationToken);
         existing = await database.Accounts.AsNoTracking().SingleOrDefaultAsync(
             item => item.Issuer == identity.Issuer && item.Subject == identity.Subject,

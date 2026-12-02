@@ -4,7 +4,7 @@ Attractions owns its Domain/Data/Api projects and its PostgreSQL database. It ru
 
 ## Start independently
 
-Install .NET 10 and run a dedicated PostgreSQL database. PostgreSQL 17 is used for the local verification and CI baseline; the server must be available independently of the other TravelTracker hosts. Configure its connection through environment variables or local secret storage; never commit a real password:
+Install the .NET 11 SDK and run a dedicated PostgreSQL database. PostgreSQL 17 is used for the local verification and CI baseline; the server must be available independently of the other TravelTracker hosts. Configure its connection through environment variables or local secret storage; never commit a real password:
 
 ```powershell
 $env:ConnectionStrings__Attractions = 'Host=localhost;Database=traveltracker_attractions;Username=YOUR_LOCAL_ROLE;Password=YOUR_LOCAL_PASSWORD'
@@ -17,7 +17,7 @@ dotnet run --project src/TravelTracker.Attractions.Api --launch-profile http
 
 Database initialization uses **committed EF Core PostgreSQL migrations**, never EnsureCreated. `Database:ApplyMigrations` is an explicit local/startup opt-in; in deployment apply the same migrations with a suitably privileged deployment role before starting the runtime service. The runtime role needs only its own schema's required permissions. `Database:SeedExamples=true` optionally inserts the three shared examples atomically only when the database is empty; a nonempty database is left untouched; default false. Restarting does not reset or overwrite stored records. Do not enable example seeding on production data.
 
-For migration tooling, install a local `dotnet-ef` version compatible with EF Core 10 and use `--project src/TravelTracker.Attractions.Data`. The design-time factory reads `ConnectionStrings__Attractions`; it does not start the API or contact Users. The initial migration maps internal app-issued bigint keys, unique external UUIDs, exact numeric coordinates/rating, ownership and validation constraints. Migration history belongs to this service; the historical `src/Database/schema.sql` is not applied automatically.
+For migration tooling, install a local `dotnet-ef` version compatible with EF Core 11 and use `--project src/TravelTracker.Attractions.Data`. The design-time factory reads `ConnectionStrings__Attractions`; it does not start the API or contact Users. The initial migration maps internal app-issued bigint keys, unique external UUIDs, exact numeric coordinates/rating, ownership and validation constraints. Migration history belongs to this service; the historical `src/Database/schema.sql` is not applied automatically.
 
 The internal key allocator reads the persisted maximum when it first issues an ID after startup, then increments in process. This deliberately retains the documented **single-instance** allocation model: do not run two Attractions writers against one database until a separately reviewed distributed allocator is implemented. Keys are never database identity/sequence-generated and never appear in HTTP DTOs. Public IDs remain UUIDv7. Coordinates/rating retain decimal precision with PostgreSQL `numeric`.
 

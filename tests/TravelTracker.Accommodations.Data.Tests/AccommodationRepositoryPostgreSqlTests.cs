@@ -147,7 +147,7 @@ public sealed class AccommodationRepositoryPostgreSqlTests
         string name = "Valid place", decimal latitude = 45m, decimal longitude = -73m, string ownerSubject = "owner")
     {
         var id = Guid.Parse("00000000-0000-0000-0000-000000000921");
-        var exception = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+        var exception = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "Accommodations"
                 ("AccommodationId", "Name", "Address", "Latitude", "Longitude", "OwnerIssuer", "OwnerSubject", "IsShared")

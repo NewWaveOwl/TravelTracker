@@ -4,7 +4,7 @@ The Accommodations service owns its Domain, Data and Api projects and its Postgr
 
 ## Start independently
 
-Install the .NET 10 SDK and run PostgreSQL with a dedicated `traveltracker_accommodations` database. Configure the service through environment variables or local secret storage; do not commit connection strings containing credentials or service tokens.
+Install the .NET 11 SDK and run PostgreSQL with a dedicated `traveltracker_accommodations` database. Configure the service through environment variables or local secret storage; do not commit connection strings containing credentials or service tokens.
 
 ```powershell
 $env:ConnectionStrings__Accommodations = 'Host=localhost;Database=traveltracker_accommodations'
@@ -17,7 +17,7 @@ $env:Users__ServiceAccessToken = '<backend access token with users.access>'
 dotnet run --project src/TravelTracker.Accommodations.Api --launch-profile http
 ```
 
-The `http` launch profile selects Development and binds `http://localhost:5106`; Swagger is available at `/swagger`. The anonymous `GET /health` returns `{"status":"ok","service":"Accommodations"}`. Health is a liveness response and does not test PostgreSQL or Users connectivity. `Database:ApplyMigrations` defaults to false; enabling it applies committed EF migrations at startup. For explicit migration tooling, set `ConnectionStrings__Accommodations` and run `dotnet ef database update --project src/TravelTracker.Accommodations.Data` with a compatible EF Core 10 `dotnet-ef` tool.
+The `http` launch profile selects Development and binds `http://localhost:5106`; Swagger is available at `/swagger`. The anonymous `GET /health` returns `{"status":"ok","service":"Accommodations"}`. Health is a liveness response and does not test PostgreSQL or Users connectivity. `Database:ApplyMigrations` defaults to false; enabling it applies committed EF migrations at startup. For explicit migration tooling, set `ConnectionStrings__Accommodations` and run `dotnet ef database update --project src/TravelTracker.Accommodations.Data` with a compatible EF Core 11 `dotnet-ef` tool.
 
 Protected routes need an access token valid for this API and the exact catalogue scope. Set the bearer authority, exact issuer and audience to the identity provider's values. Health and Development Swagger work without a provider connection; protected calls fail authentication until valid provider configuration and tokens are supplied.
 

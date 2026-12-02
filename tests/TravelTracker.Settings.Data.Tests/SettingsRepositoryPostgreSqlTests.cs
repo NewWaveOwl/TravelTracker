@@ -191,7 +191,7 @@ public sealed class SettingsRepositoryPostgreSqlTests
     private static async Task AssertConstraintViolationAsync(SettingsDbContext context, string constraintName,
         string theme = "light", decimal latitude = 45m, string mode = "car", string subject = "owner")
     {
-        var exception = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlInterpolatedAsync(
+        var exception = await Assert.ThrowsAsync<PostgresException>(() => context.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "UserSettings"
                 ("OwnerIssuer", "OwnerSubject", "Theme", "DefaultMapLatitude", "DefaultMapLongitude", "DefaultMapZoom", "PreferredTransportMode", "TimeZone", "Revision")

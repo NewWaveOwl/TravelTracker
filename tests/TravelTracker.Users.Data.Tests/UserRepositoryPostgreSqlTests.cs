@@ -27,7 +27,7 @@ public sealed partial class UserRepositoryPostgreSqlTests
             await context.GetService<IMigrator>().MigrateAsync(LegacyMigration);
 
             var publicId = Guid.CreateVersion7();
-            await context.Database.ExecuteSqlInterpolatedAsync(
+            await context.Database.ExecuteSqlAsync(
                 $"""
                 INSERT INTO "UserAccounts" ("UserId", "Issuer", "Subject", "Email", "Role", "Status", "CreatedAt")
                 VALUES ({publicId}, {"https://issuer.example/"}, {"legacy-subject"}, {"legacy@example.test"},
@@ -229,7 +229,7 @@ public sealed partial class UserRepositoryPostgreSqlTests
         string subject,
         string role = "traveller",
         string status = "active") =>
-        context.Database.ExecuteSqlInterpolatedAsync(
+        context.Database.ExecuteSqlAsync(
             $"""
             INSERT INTO "UserAccounts"
                 ("Id", "UserId", "Issuer", "Subject", "Role", "Status", "CreatedAt",
