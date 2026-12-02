@@ -33,6 +33,7 @@
     <Project Path="tests/TravelTracker.Settings.Api.Tests/TravelTracker.Settings.Api.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TravelTracker.AppHost.Tests/TravelTracker.AppHost.Tests.csproj" />
     <Project Path="tests/TravelTracker.Attractions.Api.Tests/TravelTracker.Attractions.Api.Tests.csproj" />
     <Project Path="tests/TravelTracker.Api.Tests/TravelTracker.Api.Tests.csproj" />
     <Project Path="tests/TravelTracker.Transport.Api.Tests/TravelTracker.Transport.Api.Tests.csproj" />

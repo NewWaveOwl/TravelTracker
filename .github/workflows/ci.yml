@@ -9,6 +9,28 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  aspire-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Prepare the test AppHost and local HTTPS trust
+        run: |
+          dotnet tool install Aspire.Cli --version 17.0.0 --tool-path "$RUNNER_TEMP/aspire-cli"
+          echo "$RUNNER_TEMP/aspire-cli" >> "$GITHUB_PATH"
+          dotnet dev-certs https
+          mkdir -p "$RUNNER_TEMP/traveltracker-trust"
+          dotnet dev-certs https --export-path "$RUNNER_TEMP/traveltracker-trust/localhost.pem" --format Pem
+          openssl rehash "$RUNNER_TEMP/traveltracker-trust"
+          echo "SSL_CERT_DIR=$RUNNER_TEMP/traveltracker-trust:/etc/ssl/certs" >> "$GITHUB_ENV"
+      - name: Exercise the frontend, API and discovery through the real AppHost
+        run: dotnet test tests/TravelTracker.AppHost.Tests/TravelTracker.AppHost.Tests.csproj --configuration Release
+
   cloud-templates:
     runs-on: ubuntu-latest
     timeout-minutes: 10

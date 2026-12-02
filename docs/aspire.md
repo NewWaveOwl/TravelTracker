@@ -11,6 +11,16 @@ Run `aspire run` at the repository root. Use the dashboard URL printed in your t
 
 The six database resources share PostgreSQL storage in the named volume `traveltracker-aspire-pgdata`. Each API receives only its own named connection and applies its EF migrations on local startup. The AppHost supplies local credentials automatically. Standalone hosts read their own user secrets or environment variables. Each API’s public `/health` identifies the service, `/alive` checks the process, and `/ready` includes a database query. OTLP export activates when the dashboard supplies its endpoint.
 
+## Run the AppHost integration tests
+
+With .NET 10, the .NET 11 SDK, a trusted development certificate and a running Linux container engine, run the dedicated MSTest project from the repository root:
+
+```sh
+dotnet test tests/TravelTracker.AppHost.Tests/TravelTracker.AppHost.Tests.csproj -c Release
+```
+
+The tests follow [Aspire workshop Lesson 08](https://github.com/dotnet-presentations/aspire-workshop/blob/main/workshop/Lesson-08-Integration-Testing/README.md). Aspire.Hosting.Testing starts the real AppHost, waits for the resource graph to become healthy, and supplies named HTTPS clients for API and rendered frontend assertions. The suite also verifies that all six HTTPS service endpoints reach the frontend through discovery. It removes the developer volume from the test model before starting PostgreSQL. CI runs this project in its own job.
+
 ## Verify the local journey
 
 From a second PowerShell 7 terminal:
