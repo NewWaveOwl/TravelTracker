@@ -33,7 +33,18 @@ Open [TravelTracker](http://localhost:5100/) or [Map View](http://localhost:5100
 
 ## Run the full app
 
-Use the same launcher command in PowerShell, Bash, or a macOS terminal; PowerShell 7 is not required. The quickest start needs podman or docker and starts a disposable PostgreSQL together with the whole stack:
+Install Aspire CLI 17, the .NET 10 runtime for the AppHost, the .NET 11 SDK for the workloads, and a running Docker-compatible Linux container engine. Trust the local HTTPS development certificate on the workstation, then run from the repository root:
+
+```sh
+dotnet dev-certs https --trust
+aspire run
+```
+
+Open **frontend** from the local dashboard. The AppHost assigns HTTPS ports, starts PostgreSQL with a named volume, initializes the six service databases, and supplies short-lived local authentication. Data survives `aspire stop`. Sign in again after restarting. To enable address lookup, set the AppHost's optional `RoutingUrl` to the external routing backend's HTTPS origin. For local validation, standalone startup and configuration see [the Aspire runbook](docs/aspire.md).
+
+### Existing launcher
+
+The standalone launcher also runs the full application with Podman or Docker:
 
 ```sh
 dotnet run --file scripts/StartDev.cs -- --local-db --apply-migrations   # first run only
