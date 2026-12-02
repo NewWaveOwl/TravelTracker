@@ -1,12 +1,13 @@
 # Inspect publish-only artifacts. No Azure account or application credentials are required.
 param(
     [Parameter(Mandatory)] [string] $TemplateDirectory,
-    [Parameter(Mandatory)] [string] $Bicep
+    [string] $Bicep
 )
 $ErrorActionPreference = 'Stop'
 
 function Read-Template([string] $path) {
-    $json = & $Bicep build $path --stdout
+    $json = if ($Bicep) { & $Bicep build $path --stdout }
+            else { az bicep build --file $path --stdout --only-show-errors }
     if ($LASTEXITCODE -ne 0) { throw "Bicep build failed for $path." }
     return ($json -join [Environment]::NewLine | ConvertFrom-Json -AsHashtable)
 }

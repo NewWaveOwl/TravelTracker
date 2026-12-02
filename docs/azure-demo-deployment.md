@@ -10,10 +10,10 @@ From the repository root, generate the deployment for inspection without Azure c
 
 ```powershell
 aspire publish --non-interactive -o .artifacts/aspire-cloud
-./scripts/TestAspireCloud.ps1 -TemplateDirectory .artifacts/aspire-cloud -Bicep (Get-Command bicep).Source
+./scripts/TestAspireCloud.ps1 -TemplateDirectory .artifacts/aspire-cloud
 ```
 
-If Bicep was installed with `az bicep install`, use its executable under the Azure CLI configuration directory instead. The verifier compiles the templates and inspects their ingress, readiness, scaling, registry identity and secret references.
+Install Bicep with `az bicep install`, or pass a standalone executable to the verifier with `-Bicep`. The verifier compiles the templates and inspects their ingress, readiness, scaling, registry identity and secret references.
 
 For the existing Azure demo, use the verified deployment entry point below. It reads the untracked launcher setup, resolves the registry, checks the hosted databases using verified TLS, signs in the dedicated service account, verifies its token signature and scope, and derives the approved service subject. The deploy option supplies validated values in the child environment and invokes `aspire deploy --environment Production --non-interactive`. It assigns a fresh credential-version marker so secret rotations start new revisions.
 

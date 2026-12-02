@@ -50,7 +50,7 @@ jobs:
         run: |
           az bicep install --only-show-errors
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./scripts/TestAspireCloud.ps1 -TemplateDirectory "$env:RUNNER_TEMP/azure-templates" -Bicep "$env:HOME/.azure/bin/bicep"
+          ./scripts/TestAspireCloud.ps1 -TemplateDirectory "$env:RUNNER_TEMP/azure-templates"
 
   test:
     runs-on: ubuntu-latest
