@@ -21,6 +21,8 @@ public class UsersProgram
     public static async Task Main(string[] args)
     {
         var builder = ApiHostBuilder.Create(args);
+        builder.AddServiceDefaults();
+        builder.AddDatabaseReadiness("Users");
         builder.Services.AddControllers();
         builder.Services.AddApiBearerAuthentication(builder.Configuration);
         // lazy so late configuration overrides are honored; read once, not per request
@@ -94,6 +96,7 @@ public class UsersProgram
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
+        app.MapDefaultEndpoints();
         await app.RunAsync();
     }
 }

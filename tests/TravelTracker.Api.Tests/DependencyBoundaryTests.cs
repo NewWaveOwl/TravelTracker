@@ -90,12 +90,14 @@ public sealed class DependencyBoundaryTests
     }
 
     /**
-     * Checks that the frontend talks to services over HTTP only, with no project references at all, direct or transitive.
+     * Checks that the frontend reaches APIs over HTTP and shares only the hosting defaults.
      */
     [Fact]
-    public void Frontend_HasNoProjectReferences()
+    public void Frontend_OnlyReferencesServiceDefaults()
     {
-        Assert.Empty(LoadProject("TravelTracker.Frontend").Descendants("ProjectReference"));
-        Assert.Empty(ReachableProjectNames("TravelTracker.Frontend"));
+        const string defaults = "TravelTracker.ServiceDefaults";
+        var reference = Assert.Single(LoadProject("TravelTracker.Frontend").Descendants("ProjectReference"));
+        Assert.EndsWith(defaults + ".csproj", (string)reference.Attribute("Include")!);
+        Assert.Equal(new[] { defaults }, ReachableProjectNames("TravelTracker.Frontend"));
     }
 }

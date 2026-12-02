@@ -10,4 +10,7 @@
     <ProjectReference Include="../TravelTracker.Transport.Data/TravelTracker.Transport.Data.csproj" />
     <ProjectReference Include="../TravelTracker.Transport.Domain/TravelTracker.Transport.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TravelTracker.ServiceDefaults/TravelTracker.ServiceDefaults.csproj" />
+  </ItemGroup>
 </Project>

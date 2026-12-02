@@ -21,6 +21,10 @@ public class TransportProgram
     public static async Task Main(string[] args)
     {
         var builder = ApiHostBuilder.Create(args);
+        builder.AddServiceDefaults();
+        builder.AddDatabaseReadiness("Transport");
+        builder.UseHttpsDiscovery("Users:InternalBaseUrl", "users");
+        builder.AddLocalUsersTokenExchange();
         builder.Services.AddControllers();
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddApiBearerAuthentication(builder.Configuration);
@@ -67,6 +71,7 @@ public class TransportProgram
         app.UseAuthorization();
         app.UseMiddleware<TransportAccessMiddleware>();
         app.MapControllers();
+        app.MapDefaultEndpoints();
         await app.RunAsync();
     }
 }

@@ -22,6 +22,10 @@ public class AccommodationsProgram
     public static async Task Main(string[] args)
     {
         var builder = ApiHostBuilder.Create(args);
+        builder.AddServiceDefaults();
+        builder.AddDatabaseReadiness("Accommodations");
+        builder.UseHttpsDiscovery("Users:InternalBaseUrl", "users");
+        builder.AddLocalUsersTokenExchange();
         builder.Services.AddControllers();
         builder.Services.Configure<ApiBehaviorOptions>(options =>
         {
@@ -91,6 +95,7 @@ public class AccommodationsProgram
         app.UseAuthorization();
         app.UseMiddleware<AccommodationAccessMiddleware>();
         app.MapControllers();
+        app.MapDefaultEndpoints();
         await app.RunAsync();
     }
 }

@@ -32,6 +32,24 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7
+      - name: Check tracked application settings for database connections
+        shell: pwsh
+        run: |
+          foreach ($path in (git ls-files '*appsettings*.json')) {
+            $settings = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+            foreach ($key in $settings.Keys) {
+              if ($key -ieq 'ConnectionStrings') {
+                foreach ($value in $settings[$key].Values) {
+                  if (-not [string]::IsNullOrWhiteSpace($value)) {
+                    throw "Supply database connections through untracked configuration ($path)."
+                  }
+                }
+              }
+              if ($key -imatch '^ConnectionStrings(:|__)' -and $settings[$key]) {
+                throw "Supply database connections through untracked configuration ($path)."
+              }
+            }
+          }
       - uses: actions/setup-node@v7
         with:
           node-version: 24

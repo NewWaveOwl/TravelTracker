@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 
 namespace TravelTracker.Security.Hosting;
@@ -8,6 +10,30 @@ namespace TravelTracker.Security.Hosting;
 /** Validates the PostgreSQL settings shared by the API hosts without disclosing configured values. */
 public static class DatabaseConfiguration
 {
+    /**
+     * Checks the owning PostgreSQL database without exposing provider exceptions through diagnostics.
+     * @param builder The API host.
+     * @param service The service connection string name.
+     */
+    public static void AddDatabaseReadiness(this WebApplicationBuilder builder, string service)
+    {
+        builder.Services.AddHealthChecks().AddAsyncCheck("postgres", async cancellationToken =>
+        {
+            try
+            {
+                await using var connection = new NpgsqlConnection(builder.RequireDatabaseConnection(service));
+                await connection.OpenAsync(cancellationToken);
+                await using var query = new NpgsqlCommand("SELECT 1", connection);
+                await query.ExecuteScalarAsync(cancellationToken);
+                return HealthCheckResult.Healthy();
+            }
+            catch (Exception error) when (error is NpgsqlException or InvalidOperationException or TimeoutException)
+            {
+                return HealthCheckResult.Unhealthy("Database is unavailable.");
+            }
+        }, timeout: TimeSpan.FromSeconds(5));
+    }
+
     /**
      * Reads a service connection before startup, with certificate verification required in Production.
      * @param builder The owning host and its effective server configuration.
