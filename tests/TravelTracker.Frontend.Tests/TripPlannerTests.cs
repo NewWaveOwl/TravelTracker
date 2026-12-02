@@ -41,6 +41,78 @@ public sealed class TripPlannerTests : BunitContext
         false, [new(1, Hotel, Museum, Train, Start.AddHours(1), Start.AddHours(2))]);
 
     [Theory]
+    [InlineData("America/Toronto", "10:15", "11:30")]
+    [InlineData("UTC", "15:15", "16:30")]
+    public async Task ReviewedTicketUpdatesOnlyTheChosenDraftConnectionUntilExplicitSave(
+        string zone, string departure, string arrival)
+    {
+        SaveTripRequest? submitted = null;
+        Configure(async (request, token) =>
+        {
+            if (request.Method == HttpMethod.Put)
+                submitted = await request.Content!.ReadFromJsonAsync<SaveTripRequest>(token);
+            return Json(Saved);
+        });
+        var transfer = new TravelTracker.Frontend.Features.TicketImports.ReviewedTicketTransfer();
+        Services.AddSingleton(transfer);
+        var user = (await Services.GetRequiredService<AuthenticationStateProvider>().GetAuthenticationStateAsync()).User;
+        var ticket = TravelTracker.Frontend.Features.TicketImports.TicketReviewDraft.FromFields([
+            new("timeZone", zone, "extracted"), new("departureDate", "2026-11-14", "extracted"),
+            new("arrivalDate", "2026-11-14", "extracted"), new("departureTime", departure, "extracted"),
+            new("arrivalTime", arrival, "extracted")]);
+        transfer.Set(TripId, SessionRegistry.IdFor(user)!, ticket);
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"trip/{TripId:D}");
+        var page = Render<NewTrip>(parameters => parameters.Add(editor => editor.TripId, TripId));
+        page.Find("[aria-label='Reviewed ticket'] select").Change("1");
+        Click(page, "Apply reviewed times");
+        Assert.Null(submitted);
+        Assert.Empty(page.FindAll("[aria-label='Reviewed ticket']"));
+        Click(page, "Save trip");
+        var leg = Assert.Single(submitted!.Legs);
+        Assert.Equal(Start.AddMinutes(75), leg.Departure);
+        Assert.Equal(Start.AddMinutes(150), leg.Arrival);
+    }
+
+    [Theory]
+    [InlineData("America/Toronto", "2026-11-01", "01:15", "03:00", "clock change")]
+    [InlineData("America/New_York", "2026-11-01", "00:45", "01:15", "clock change")]
+    [InlineData("America/Toronto", "2026-03-08", "02:15", "03:00", "clock change")]
+    [InlineData("America/Toronto", "2026-11-14", "11:30", "10:15", "arrival must be after departure")]
+    [InlineData("UTC", "2026-11-14", "15:15", "15:15", "arrival must be after departure")]
+    public async Task InvalidReviewedTicketTimesKeepTheOriginalConnection(
+        string zone, string date, string departure, string arrival, string expectedError)
+    {
+        SaveTripRequest? submitted = null;
+        Configure(async (request, token) =>
+        {
+            if (request.Method == HttpMethod.Put)
+                submitted = await request.Content!.ReadFromJsonAsync<SaveTripRequest>(token);
+            return Json(Saved);
+        });
+        var transfer = new TravelTracker.Frontend.Features.TicketImports.ReviewedTicketTransfer();
+        Services.AddSingleton(transfer);
+        var user = (await Services.GetRequiredService<AuthenticationStateProvider>().GetAuthenticationStateAsync()).User;
+        var ticket = TravelTracker.Frontend.Features.TicketImports.TicketReviewDraft.FromFields([
+            new("timeZone", zone, "extracted"), new("departureDate", date, "extracted"),
+            new("arrivalDate", date, "extracted"), new("departureTime", departure, "extracted"),
+            new("arrivalTime", arrival, "extracted")]);
+        transfer.Set(TripId, SessionRegistry.IdFor(user)!, ticket);
+        Services.GetRequiredService<NavigationManager>().NavigateTo($"trip/{TripId:D}");
+        var page = Render<NewTrip>(parameters => parameters.Add(editor => editor.TripId, TripId));
+        page.Find("[aria-label='Reviewed ticket'] select").Change("1");
+
+        Click(page, "Apply reviewed times");
+
+        Assert.Contains(expectedError, page.Find("[role=alert]").TextContent);
+        Assert.NotNull(page.Find("[aria-label='Reviewed ticket'] select"));
+        Assert.Null(submitted);
+        Click(page, "Save trip");
+        var leg = Assert.Single(submitted!.Legs);
+        Assert.Equal(Saved.Legs[0].Departure, leg.Departure);
+        Assert.Equal(Saved.Legs[0].Arrival, leg.Arrival);
+    }
+
+    [Theory]
     [InlineData("Save trip")]
     [InlineData("Review trip")]
     public void GlobalActionsRequestTheDetailsPanelEvenWhenItsContentWasCollapsed(string action)
