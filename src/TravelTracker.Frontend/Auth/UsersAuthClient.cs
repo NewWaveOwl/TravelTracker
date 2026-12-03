@@ -19,11 +19,12 @@ public sealed class UsersAuthClient(HttpClient http, ServiceDirectory services, 
      * Checks a password.
      * @param username The submitted sign-in username.
      * @param password The submitted password, never logged or persisted.
+     * @param authenticatorCode The administrator's one-time code, if supplied.
      * @param cancellationToken Cancels the request.
      * @return A session, or null when the credentials or the account standing were refused. Transport and server failures throw.
      */
-    public Task<PasswordSession?> SignInAsync(string username, string password, CancellationToken cancellationToken) =>
-        PostSignInAsync(username, password, cancellationToken);
+    public Task<PasswordSession?> SignInAsync(string username, string password, string? authenticatorCode, CancellationToken cancellationToken) =>
+        PostSignInAsync(username, password, authenticatorCode, cancellationToken);
 
     /**
      * Submits a registration without receiving account-existence information.
@@ -57,9 +58,10 @@ public sealed class UsersAuthClient(HttpClient http, ServiceDirectory services, 
         return response.StatusCode == HttpStatusCode.NoContent;
     }
 
-    private async Task<PasswordSession?> PostSignInAsync(string username, string password, CancellationToken cancellationToken)
+    private async Task<PasswordSession?> PostSignInAsync(string username, string password, string? authenticatorCode, CancellationToken cancellationToken)
     {
-        using var response = await http.PostAsJsonAsync(services.ProtectedUrlFor("Users", "/api/v1/auth/login"), new { username, password }, cancellationToken);
+        using var response = await http.PostAsJsonAsync(services.ProtectedUrlFor("Users", "/api/v1/auth/login"),
+            new { username, password, authenticatorCode }, cancellationToken);
         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) return null;
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<TokenBody>(cancellationToken);

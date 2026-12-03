@@ -35,6 +35,15 @@ public static class ScopePolicies
     /** Reads live account standing through the internal Users access contract. */
     public const string UsersAccess = "users.access";
 
+    /**
+     * Checks the assurance claim on an authenticated bearer before granting administrator privileges.
+     * @param principal The validated Local or Supabase token principal.
+     * @return Whether the token has exactly one assurance claim identifying verified MFA.
+     */
+    public static bool HasAdministrativeAssurance(ClaimsPrincipal principal) =>
+        principal.Identity?.IsAuthenticated == true &&
+        principal.FindAll("aal").Select(claim => claim.Value).ToArray() is ["aal2"];
+
     /** Starts one-time administrator setup using the catalogue read grant. */
     public const string FirstAdministratorBootstrap = "FirstAdministratorBootstrap";
 

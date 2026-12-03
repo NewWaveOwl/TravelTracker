@@ -37,13 +37,14 @@ internal sealed class ApiFactory : WebApplicationFactory<TravelTracker.Accommoda
      * @param failure Optional invalid-token case.
      * @return A bearer token for this isolated API host.
      */
-    internal string CreateToken(string? scopes = "catalogue.read catalogue.write", string subject = "alice", string? failure = null)
+    internal string CreateToken(string? scopes = "catalogue.read catalogue.write", string subject = "alice", string? failure = null, string? assurance = "aal2")
     {
         if (failure == "malformed") return "M4_TOKEN_SENTINEL_malformed";
         using var otherKey = RSA.Create(2048);
         var claims = new List<Claim>();
         if (failure != "missing-sub") claims.Add(new Claim("sub", failure == "empty-sub" ? " " : subject));
         if (!string.IsNullOrWhiteSpace(scopes)) claims.Add(new Claim("scope", scopes));
+        if (assurance is not null) claims.Add(new Claim("aal", assurance));
         var now = DateTime.UtcNow;
         var issuer = failure == "issuer" ? "https://other-issuer.example.test" : Issuer;
         var audience = failure == "audience" ? "other-api" : Audience;

@@ -106,6 +106,16 @@ public sealed class CredentialRepository(IDbContextFactory<UsersDbContext> facto
                 .SetProperty(item => item.RecoveryCodeDigest, (string?)null), cancellationToken) == 1;
     }
 
+    /** @inheritdoc */
+    public async Task<bool> TryUseAdministratorOtpAsync(StoredCredential credential, long timeStep, CancellationToken cancellationToken)
+    {
+        await using var database = await factory.CreateDbContextAsync(cancellationToken);
+        return await database.Accounts.Where(item => item.PublicId == credential.Account.PublicId && item.Status == "active" &&
+            item.Role == "administrator" && item.PasswordHash == credential.PasswordHash &&
+            (item.LastAdministratorOtpStep == null || item.LastAdministratorOtpStep < timeStep))
+            .ExecuteUpdateAsync(set => set.SetProperty(item => item.LastAdministratorOtpStep, timeStep), cancellationToken) == 1;
+    }
+
     /**
      * Selects the active credential only if the password and recovery state have not changed.
      * @param database Current Users database context.

@@ -20,9 +20,10 @@ public sealed class SupabaseAuthClient(HttpClient http, SupabaseSettings setting
      * @param email The submitted sign-in email.
      * @param password The submitted password, never logged or persisted.
      * @param cancellationToken Cancels all provider requests.
+     * @param authenticatorCode If supplied, verifies an enrolled authenticator before returning a session.
      * @return A validated session, or null when credentials or provider identity are rejected.
      */
-    public async Task<SupabaseSession?> SignInAsync(string email, string password, CancellationToken cancellationToken)
+    public async Task<SupabaseSession?> SignInAsync(string email, string password, CancellationToken cancellationToken, string? authenticatorCode = null)
     {
         using var response = await SendAsync(HttpMethod.Post, "/token?grant_type=password", new { email, password }, null, cancellationToken);
         if (!response.IsSuccessStatusCode) return null;
@@ -33,17 +34,7 @@ public sealed class SupabaseAuthClient(HttpClient http, SupabaseSettings setting
         using var keysResponse = await SendAsync(HttpMethod.Get, "/.well-known/jwks.json", null, null, cancellationToken);
         if (!keysResponse.IsSuccessStatusCode) return null;
         var keys = new JsonWebKeySet(await keysResponse.Content.ReadAsStringAsync(cancellationToken)).GetSigningKeys();
-        var validation = await new JsonWebTokenHandler { MapInboundClaims = false }.ValidateTokenAsync(token, new TokenValidationParameters
-        {
-            ValidateIssuerSigningKey = true, RequireSignedTokens = true, IssuerSigningKeys = keys,
-            ValidateIssuer = true, ValidIssuer = settings.Issuer,
-            ValidateAudience = true, ValidAudience = "authenticated",
-            ValidateLifetime = true, RequireExpirationTime = true, ClockSkew = TimeSpan.Zero,
-            ValidAlgorithms = ["ES256", "RS256"], NameClaimType = "email",
-            LifetimeValidator = (notBefore, expires, _, _) => expires is not null &&
-                new DateTimeOffset(expires.Value, TimeSpan.Zero) > clock.GetUtcNow() &&
-                (notBefore is null || new DateTimeOffset(notBefore.Value, TimeSpan.Zero) <= clock.GetUtcNow())
-        });
+        var validation = await ValidateAsync(token, keys, cancellationToken);
         if (!validation.IsValid || validation.ClaimsIdentity is not { } identity) return null;
         var principal = new ClaimsPrincipal(identity);
         var subjects = principal.FindAll("sub").ToArray();
@@ -63,12 +54,82 @@ public sealed class SupabaseAuthClient(HttpClient http, SupabaseSettings setting
             !user.TryGetProperty("email_confirmed_at", out var confirmed) || confirmed.ValueKind != JsonValueKind.String ||
             !DateTimeOffset.TryParse(confirmed.GetString(), out _) ||
             user.TryGetProperty("is_anonymous", out var anonymous) && anonymous.ValueKind == JsonValueKind.True) return null;
+        if (authenticatorCode is not null)
+        {
+            var elevatedToken = await VerifyAuthenticatorAsync(user, token, authenticatorCode, cancellationToken);
+            if (elevatedToken is null) return null;
+            var elevated = await ValidateAsync(elevatedToken, keys, cancellationToken);
+            if (!elevated.IsValid || elevated.ClaimsIdentity is not { } elevatedIdentity ||
+                elevatedIdentity.FindAll("sub").Select(claim => claim.Value).ToArray() is not [var elevatedSubject] ||
+                elevatedSubject != subjects[0].Value ||
+                elevatedIdentity.FindAll("aal").Select(claim => claim.Value).ToArray() is not ["aal2"] ||
+                elevatedIdentity.FindAll("role").Select(claim => claim.Value).ToArray() is not ["authenticated"] ||
+                elevatedIdentity.FindAll("is_anonymous").Any(claim => !string.Equals(claim.Value, "false", StringComparison.OrdinalIgnoreCase)) ||
+                elevatedIdentity.FindAll("scope").Any(claim => claim.Value.Split(' ').Contains("users.access", StringComparer.Ordinal))) return null;
+            validation = elevated;
+            token = elevatedToken;
+            identity = elevatedIdentity;
+            principal = new ClaimsPrincipal(identity);
+        }
         // The current verified provider email wins over any earlier signed token email.
         foreach (var claim in identity.FindAll("email").ToArray()) identity.RemoveClaim(claim);
         identity.AddClaim(new Claim("email", verifiedEmail.GetString()!));
         var expiry = new DateTimeOffset(validation.SecurityToken.ValidTo, TimeSpan.Zero);
         // Only the signed scope claim controls API access; user_metadata can never grant permissions.
         return new(principal, token, expiry);
+    }
+
+    /**
+     * Validates a token obtained directly from the provider with the configured origin's signing keys.
+     * @param token The provider-returned token.
+     * @param keys The configured provider's signing keys.
+     * @param cancellationToken Cancels further processing after verification.
+     * @return The validated token and claims, or a failure.
+     */
+    private async Task<TokenValidationResult> ValidateAsync(string token, IEnumerable<SecurityKey> keys, CancellationToken cancellationToken)
+    {
+        var validation = await new JsonWebTokenHandler { MapInboundClaims = false }.ValidateTokenAsync(token, new TokenValidationParameters
+        {
+            ValidateIssuerSigningKey = true, RequireSignedTokens = true, IssuerSigningKeys = keys,
+            ValidateIssuer = true, ValidIssuer = settings.Issuer,
+            ValidateAudience = true, ValidAudience = "authenticated",
+            ValidateLifetime = true, RequireExpirationTime = true, ClockSkew = TimeSpan.Zero,
+            ValidAlgorithms = ["ES256", "RS256"], NameClaimType = "email",
+            LifetimeValidator = (notBefore, expires, _, _) => expires is not null &&
+                new DateTimeOffset(expires.Value, TimeSpan.Zero) > clock.GetUtcNow() &&
+                (notBefore is null || new DateTimeOffset(notBefore.Value, TimeSpan.Zero) <= clock.GetUtcNow())
+        });
+        cancellationToken.ThrowIfCancellationRequested();
+        return validation;
+    }
+
+    /**
+     * Challenges the first verified provider-owned TOTP factor and returns the provider's new access token.
+     * @param user The provider's verified current-user response.
+     * @param token The verified password-only bearer for that user.
+     * @param code The submitted one-time code.
+     * @param cancellationToken Cancels the provider exchange.
+     * @return A token awaiting signature and assurance validation, or null for refusal.
+     */
+    private async Task<string?> VerifyAuthenticatorAsync(JsonElement user, string token, string code, CancellationToken cancellationToken)
+    {
+        if (!user.TryGetProperty("factors", out var factors) || factors.ValueKind != JsonValueKind.Array) return null;
+        var factor = factors.EnumerateArray().FirstOrDefault(factor =>
+            factor.TryGetProperty("factor_type", out var type) && type.GetString() == "totp" &&
+            factor.TryGetProperty("status", out var status) && status.GetString() == "verified");
+        if (factor.ValueKind == JsonValueKind.Undefined ||
+            !factor.TryGetProperty("id", out var factorId) || !factorId.TryGetGuid(out var id) || id == Guid.Empty) return null;
+
+        using var challenge = await SendAsync(HttpMethod.Post, $"/factors/{id:D}/challenge", new { }, token, cancellationToken);
+        if (!challenge.IsSuccessStatusCode) return null;
+        using var challengeBody = await JsonDocument.ParseAsync(await challenge.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+        if (!challengeBody.RootElement.TryGetProperty("id", out var challengeId) || !challengeId.TryGetGuid(out var challengeValue) ||
+            challengeValue == Guid.Empty) return null;
+
+        using var verified = await SendAsync(HttpMethod.Post, $"/factors/{id:D}/verify", new { challenge_id = challengeValue, code }, token, cancellationToken);
+        if (!verified.IsSuccessStatusCode) return null;
+        using var verifiedBody = await JsonDocument.ParseAsync(await verified.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+        return verifiedBody.RootElement.TryGetProperty("access_token", out var accessToken) ? accessToken.GetString() : null;
     }
 
     /**

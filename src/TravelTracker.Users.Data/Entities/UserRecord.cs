@@ -20,6 +20,7 @@ internal sealed class UserRecord
     public UserPictureRow? Picture { get; set; }
     public string? PasswordHash { get; set; }
     public string? RecoveryCodeDigest { get; set; }
+    public long? LastAdministratorOtpStep { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? UpdatedAt { get; set; }
     public Guid ConcurrencyToken { get; set; }

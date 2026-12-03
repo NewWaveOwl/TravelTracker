@@ -48,7 +48,7 @@ internal sealed class ApiFactory : WebApplicationFactory<TravelTracker.Transport
      * @return A serialized bearer token for the real validation handler.
      */
     internal string CreateToken(string? scopes = "catalogue.read catalogue.write", string? failure = null,
-        string? claimType = null, int? lifetimeOffsetSeconds = null, string? role = null)
+        string? claimType = null, int? lifetimeOffsetSeconds = null, string? role = null, string? assurance = "aal2")
     {
         if (failure == "malformed") return "M4_TOKEN_SENTINEL_malformed";
         using var otherKey = RSA.Create(2048);
@@ -56,6 +56,7 @@ internal sealed class ApiFactory : WebApplicationFactory<TravelTracker.Transport
         var claims = new List<Claim>();
         if (failure != "missing-sub") claims.Add(new Claim("sub", failure == "empty-sub" ? " " : "test-traveller"));
         if (role is not null) claims.Add(new Claim("role", role));
+        if (assurance is not null) claims.Add(new Claim("aal", assurance));
         if (scopes is not null)
             foreach (var value in failure == "repeated-scopes" ? scopes.Split(' ') : new[] { scopes })
                 claims.Add(new Claim(claimType ?? ScopeClaimType, value));

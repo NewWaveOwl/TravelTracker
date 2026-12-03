@@ -186,10 +186,12 @@ public static class SupabaseAuthEndpoints
         var form = await context.Request.ReadFormAsync(context.RequestAborted);
         var email = form["email"].ToString().Trim();
         var password = form["password"].ToString();
-        if (!ValidCredentials(email, password)) return Results.Redirect("/sign-in?error=credentials");
+        var code = form["authenticatorCode"].ToString().Trim();
+        if (!ValidCredentials(email, password) || (code.Length != 0 && (code.Length != 6 || !code.All(char.IsAsciiDigit))))
+            return Results.Redirect("/sign-in?error=credentials");
         try
         {
-            var session = await auth.SignInAsync(email, password, context.RequestAborted);
+            var session = await auth.SignInAsync(email, password, context.RequestAborted, code.Length == 0 ? null : code);
             if (session is null) return Results.Redirect("/sign-in?error=credentials");
             sessions.Revoke(SessionRegistry.IdFor(context.User));
             var identity = session.User.Identities.Single();

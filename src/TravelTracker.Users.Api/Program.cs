@@ -33,6 +33,7 @@ public class UsersProgram
             foreach (var scope in new[] { ScopePolicies.UsersRead, ScopePolicies.UsersWrite, ScopePolicies.UsersAccess, ScopePolicies.UsersAdmin })
                 options.AddPolicy(scope, policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
                     ScopePolicies.HasScope(context.User, settings.Value.ScopeClaimType, scope) &&
+                    (scope != ScopePolicies.UsersAdmin || ScopePolicies.HasAdministrativeAssurance(context.User)) &&
                     (scope != ScopePolicies.UsersAccess ||
                         context.User.FindFirstValue("sub") is { } subject && allowedServiceSubjects.Value.Contains(subject))));
         });
@@ -47,6 +48,7 @@ public class UsersProgram
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<TokenIssuer>();
         builder.Services.AddSingleton<LoginThrottle>();
+        builder.Services.AddScoped<AdministratorMfa>();
         builder.Services.AddScoped<UserProfileService>();
         builder.Services.AddScoped<BootstrapService>();
         builder.Services.AddHttpClient<VerifiedIdentityClient>(client => client.Timeout = TimeSpan.FromSeconds(5))

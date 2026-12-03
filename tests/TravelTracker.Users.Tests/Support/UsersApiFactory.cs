@@ -124,7 +124,7 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
      * @param scope Granted scope.
      * @return Signed test-only bearer token.
      */
-    public string Token(string? failure = null, string subject = "admin-subject", string scope = "catalogue.read users.read users.admin", string? role = null)
+    public string Token(string? failure = null, string subject = "admin-subject", string scope = "catalogue.read users.read users.admin", string? role = null, string? assurance = "aal2")
     {
         if (failure == "malformed") return "M4_TOKEN_SENTINEL_malformed";
         using var other = RSA.Create(2048);
@@ -132,6 +132,7 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
         var claims = new List<Claim> { new("scope", scope) };
         if (failure != "missing-sub") claims.Add(new("sub", failure == "empty-sub" ? " " : subject));
         if (role is not null) claims.Add(new Claim("role", role));
+        if (assurance is not null) claims.Add(new Claim("aal", assurance));
         var expires = failure == "no-expiry" ? (DateTime?)null : failure == "expired" ? now.AddMinutes(-1) : now.AddMinutes(failure == "future" ? 15 : 5);
         var notBefore = failure == "future" ? now.AddMinutes(5) : now.AddMinutes(-10);
         return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(

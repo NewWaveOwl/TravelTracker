@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using TravelTracker.Security.Authentication;
 
 namespace TravelTracker.Attractions.Api.Access;
 
@@ -50,7 +51,7 @@ public sealed class AttractionAccessMiddleware(RequestDelegate next, ILogger<Att
                 .ExecuteAsync(context);
             return;
         }
-        caller.IsAdministrator = access.Role == "administrator";
+        caller.IsAdministrator = access.Role == "administrator" && ScopePolicies.HasAdministrativeAssurance(context.User);
         caller.IsBanned = access.Status == "banned";
         await next(context);
     }

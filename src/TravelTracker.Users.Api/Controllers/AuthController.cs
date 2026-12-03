@@ -17,13 +17,14 @@ namespace TravelTracker.Users.Api.Controllers;
  * @param configuration Supplies the issuer and the service credential.
  * @param timeProvider Supplies the registration time.
  * @param throttle Locks a username after repeated failed sign-ins.
+ * @param administratorMfa Verifies the administrator's second factor before issuing access.
  * @param logger Records outcomes without usernames, passwords or tokens.
  */
 [ApiController]
 [Route("api/v1/auth")]
 [AllowAnonymous]
 public sealed class AuthController(ICredentialRepository credentials, TokenIssuer tokens, IConfiguration configuration,
-    TimeProvider timeProvider, LoginThrottle throttle, ILogger<AuthController> logger) : ControllerBase
+    TimeProvider timeProvider, LoginThrottle throttle, AdministratorMfa administratorMfa, ILogger<AuthController> logger) : ControllerBase
 {
     /** Hash checked when the login is unknown, so a miss costs the same as a wrong password. */
     private static readonly string DummyHash = PasswordCredentials.Hash("not-a-real-password");
@@ -54,12 +55,12 @@ public sealed class AuthController(ICredentialRepository credentials, TokenIssue
     }
 
     /**
-     * Checks a password and issues a token.
-     * @param request The username and password.
+     * Checks the password and, for an administrator, a one-use authenticator code before issuing a token.
+     * @param request The username, password and optional administrator code.
      * @return The token, 401 for any wrong credential, or 403 for an account that is not active.
      */
     [HttpPost("login")]
-    public async Task<IResult> Login(CredentialsRequest request)
+    public async Task<IResult> Login(LoginRequest request)
     {
         if (Unavailable() is { } unavailable) return unavailable;
         if (throttle.RetryAfter(request.Username) is { } retryAfter)
@@ -76,16 +77,24 @@ public sealed class AuthController(ICredentialRepository credentials, TokenIssue
             logger.LogWarning("Sign-in refused: unknown username or wrong password.");
             return Results.Unauthorized();
         }
-        throttle.Reset(request.Username);
-        if (stored.Account.Status == UserStatus.Active && result == PasswordVerificationResult.SuccessRehashNeeded &&
-            !await credentials.TryUpdateHashAsync(stored.Account.PublicId, stored.PasswordHash, PasswordCredentials.Hash(request.Password), HttpContext.RequestAborted))
-            return Results.Unauthorized();
-        if (tokens.ForAccount(stored.Account) is not { } token)
+        if (stored.Account.Status != UserStatus.Active)
         {
             logger.LogWarning("Sign-in refused: the account is {Status}.", stored.Account.Status);
             return Results.Forbid();
         }
-        return Results.Ok(token);
+        var administrator = stored.Account.Role == UserRole.Administrator;
+        if (administrator && !await administratorMfa.VerifyAsync(stored, request.AuthenticatorCode, HttpContext.RequestAborted))
+        {
+            throttle.RecordFailure(request.Username);
+            logger.LogWarning("Sign-in refused: administrator verification failed.");
+            return Results.Unauthorized();
+        }
+        if (result == PasswordVerificationResult.SuccessRehashNeeded &&
+            !await credentials.TryUpdateHashAsync(stored.Account.PublicId, stored.PasswordHash, PasswordCredentials.Hash(request.Password), HttpContext.RequestAborted))
+            return Results.Unauthorized();
+
+        throttle.Reset(request.Username);
+        return Results.Ok(tokens.ForAccount(stored.Account, administrator));
     }
 
     /**
