@@ -38,18 +38,18 @@ public sealed class TokenIssuer(IConfiguration configuration, TimeProvider timeP
     /**
      * Issues a token for an active account, with scopes from its stored role.
      * @param account The signed-in account.
-     * @return The token, or null when the account is not active.
+     * @param administratorVerified Whether a second factor was verified for this sign-in.
+     * @return The token, or null when the account is inactive or a required factor is unverified.
      */
-    public TokenResponse? ForAccount(UserAccount account) => account.Status != UserStatus.Active ? null
-        : Issue(account.ProviderIdentity.Subject, string.Join(' ', ScopesFor(account)), configuration.GetValue("Authentication:Issuer:LifetimeMinutes", 60));
+    public TokenResponse? ForAccount(UserAccount account, bool administratorVerified)
+    {
+        if (account.Status != UserStatus.Active || (account.Role == UserRole.Administrator && !administratorVerified)) return null;
 
-    /**
-     * Chooses the scopes for an account; only administrators receive users.admin.
-     * @param account The signed-in account.
-     * @return The scope names to put in the token.
-     */
-    private static IEnumerable<string> ScopesFor(UserAccount account) =>
-        account.Role == UserRole.Administrator ? [.. TravellerScopes, ScopePolicies.UsersAdmin] : TravellerScopes;
+        var elevated = account.Role == UserRole.Administrator && administratorVerified;
+        string[] scopes = elevated ? [.. TravellerScopes, ScopePolicies.UsersAdmin] : TravellerScopes;
+        return Issue(account.ProviderIdentity.Subject, string.Join(' ', scopes),
+            configuration.GetValue("Authentication:Issuer:LifetimeMinutes", 60), elevated);
+    }
 
     /**
      * Issues the backend-only token that carries users.access and nothing else.
@@ -57,7 +57,7 @@ public sealed class TokenIssuer(IConfiguration configuration, TimeProvider timeP
      */
     public TokenResponse ForService() => Issue(ServiceSubject, "users.access", configuration.GetValue("Authentication:Issuer:ServiceLifetimeMinutes", 60));
 
-    private TokenResponse Issue(string subject, string scope, int minutes)
+    private TokenResponse Issue(string subject, string scope, int minutes, bool elevated = false)
     {
         var now = timeProvider.GetUtcNow().UtcDateTime;
         var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
@@ -68,6 +68,7 @@ public sealed class TokenIssuer(IConfiguration configuration, TimeProvider timeP
             [
                 new("sub", subject),
                 new("scope", scope),
+                new("aal", elevated ? "aal2" : "aal1"),
             ]),
             IssuedAt = now,
             NotBefore = now,

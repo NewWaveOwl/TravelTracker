@@ -8,6 +8,7 @@ namespace TravelTracker.Users.Tests.Support;
 public sealed class MemoryCredentialRepository : ICredentialRepository
 {
     readonly List<(string Login, StoredCredential Credential)> entries = [];
+    readonly Dictionary<Guid, long> usedAdministratorSteps = [];
     private int calls;
     public int Calls => calls;
     public bool Unavailable { get; set; }
@@ -85,6 +86,19 @@ public sealed class MemoryCredentialRepository : ICredentialRepository
     public Task<bool> TryRecoverAsync(StoredCredential credential, string passwordHash, CancellationToken cancellationToken) =>
         credential.RecoveryCodeDigest is null ? Task.FromResult(false) :
             ChangeRecovery(credential, credential with { PasswordHash = passwordHash, RecoveryCodeDigest = null });
+
+    public Task<bool> TryUseAdministratorOtpAsync(StoredCredential credential, long timeStep, CancellationToken cancellationToken)
+    {
+        lock (usedAdministratorSteps)
+        {
+            if (!entries.Any(entry => entry.Credential == credential) || credential.Account.Role != UserRole.Administrator ||
+                credential.Account.Status != UserStatus.Active ||
+                usedAdministratorSteps.GetValueOrDefault(credential.Account.PublicId, -1) >= timeStep)
+                return Task.FromResult(false);
+            usedAdministratorSteps[credential.Account.PublicId] = timeStep;
+            return Task.FromResult(true);
+        }
+    }
 
     private Task<bool> ChangeRecovery(StoredCredential current, StoredCredential replacement)
     {

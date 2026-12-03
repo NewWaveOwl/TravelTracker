@@ -64,4 +64,13 @@ public interface ICredentialRepository
      * @return Whether the active credential matched the supplied version and was changed.
      */
     Task<bool> TryRecoverAsync(StoredCredential credential, string passwordHash, CancellationToken cancellationToken);
+
+    /**
+     * Claims a verified administrator authenticator step once across Users replicas.
+     * @param credential The password credential verified for sign-in.
+     * @param timeStep The verified TOTP time counter.
+     * @param cancellationToken Cancels the write.
+     * @return Whether an active administrator's unchanged credential claimed this newer step.
+     */
+    Task<bool> TryUseAdministratorOtpAsync(StoredCredential credential, long timeStep, CancellationToken cancellationToken);
 }

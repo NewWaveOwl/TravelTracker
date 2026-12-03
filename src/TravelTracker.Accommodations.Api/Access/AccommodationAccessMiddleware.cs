@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using TravelTracker.Security.Authentication;
 
 namespace TravelTracker.Accommodations.Api.Access;
 
@@ -52,7 +53,7 @@ public sealed class AccommodationAccessMiddleware(RequestDelegate next, ILogger<
             return;
         }
 
-        caller.IsAdministrator = access.Role == "administrator";
+        caller.IsAdministrator = access.Role == "administrator" && ScopePolicies.HasAdministrativeAssurance(context.User);
         caller.IsBanned = access.Status == "banned";
         await next(context);
     }

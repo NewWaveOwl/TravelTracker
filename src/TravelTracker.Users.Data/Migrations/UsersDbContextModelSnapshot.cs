@@ -13,7 +13,7 @@ namespace TravelTracker.Users.Data.Migrations
     [DbContext(typeof(UsersDbContext))]
     partial class UsersDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261203172229_PasswordRecoveryCode";
+        public override string LastMigrationId => "20261203172752_AdministratorOtpReplayGuard";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -118,6 +118,9 @@ namespace TravelTracker.Users.Data.Migrations
                     b.Property<string>("Issuer")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<long?>("LastAdministratorOtpStep")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("NormalizedUsername")
                         .HasColumnType("text");

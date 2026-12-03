@@ -28,6 +28,24 @@ public sealed class SupabaseSignInTests
         Assert.Contains("Request email change", page);
     }
 
+    [Theory]
+    [InlineData("123456", true, true)]
+    [InlineData("999999", true, false)]
+    [InlineData("123456", false, false)]
+    public async Task AuthenticatorSignInRequiresASignedAal2Result(string code, bool elevatedAssurance, bool signedIn)
+    {
+        using var host = new SupabaseFrontendFactory();
+        host.Provider.FactorEnrolled = true;
+        host.Provider.ElevatedAssurance = elevatedAssurance;
+        using var browser = host.CreateBrowser();
+
+        using var response = await LoginAsync(browser, code);
+
+        Assert.Equal(signedIn ? "/account" : "/sign-in?error=credentials", response.Headers.Location?.OriginalString);
+        Assert.Equal(1, host.Provider.FactorChecks);
+        Assert.Contains(signedIn ? "traveller_1" : "Sign in to view your profile", await browser.GetStringAsync("/account"));
+    }
+
     [Fact]
     public async Task MissingVerifiedProviderEmailCannotStartASession()
     {
@@ -385,14 +403,16 @@ public sealed class SupabaseSignInTests
     /**
      * Submits the production password form using its current antiforgery token.
      * @param browser Cookie-keeping test browser.
+     * @param authenticatorCode Optional challenge response.
      * @return The login response without following redirects.
      */
-    static async Task<HttpResponseMessage> LoginAsync(HttpClient browser)
+    static async Task<HttpResponseMessage> LoginAsync(HttpClient browser, string authenticatorCode = "")
     {
         var page = await browser.GetStringAsync("/sign-in");
         return await browser.PostAsync("/auth/login", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["email"] = "traveller@example.test", ["password"] = "fixture-password",
+            ["authenticatorCode"] = authenticatorCode,
             ["__RequestVerificationToken"] = FrontendFactory.AntiforgeryTokenFrom(page)
         }));
     }

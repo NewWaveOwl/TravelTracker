@@ -61,6 +61,29 @@ public sealed class CredentialPersistenceTests
     }
 
     [Fact]
+    public async Task OnlyOneReplicaCanConsumeAnAdministratorTimeStep()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var repository = Repository(database);
+        var account = (await repository.RegisterAsync(Issuer, "ada", "old", DateTimeOffset.UtcNow, default))!;
+
+        await using (var context = database.Context())
+        {
+            await context.Database.ExecuteSqlAsync($"""
+                UPDATE "UserAccounts" SET "Role" = 'administrator' WHERE "UserId" = {account.PublicId}
+                """);
+        }
+        var credential = (await repository.FindAsync("ada", default))!;
+
+        var sameStep = await Task.WhenAll(repository.TryUseAdministratorOtpAsync(credential, 100, default),
+            repository.TryUseAdministratorOtpAsync(credential, 100, default));
+
+        Assert.Single(sameStep, succeeded => succeeded);
+        Assert.False(await repository.TryUseAdministratorOtpAsync(credential, 99, default));
+        Assert.True(await repository.TryUseAdministratorOtpAsync(credential, 101, default));
+    }
+
+    [Fact]
     public async Task UpdateHashReplacesOnlyTheHashAndAccountsWithoutAPasswordAreNotFound()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();
