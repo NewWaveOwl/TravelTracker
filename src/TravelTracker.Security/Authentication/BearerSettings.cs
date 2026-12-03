@@ -17,6 +17,8 @@ public sealed class BearerSettings
     public string Authority { get; set; } = "";
     /** PEM public key (SubjectPublicKeyInfo) that verifies token signatures (Local only). The Users API derives it from its own private key when blank. */
     public string PublicKey { get; set; } = "";
+    /** Up to two additional local verification keys for a staged signing-key rotation. */
+    public string[] AdditionalPublicKeys { get; set; } = [];
     /** Exact issuer value the tokens must carry. For Supabase this is the project's HTTPS /auth/v1 URL. */
     public string Issuer { get; set; } = "";
     /** Audience this API accepts. */

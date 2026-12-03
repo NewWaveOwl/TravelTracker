@@ -12,6 +12,7 @@ public sealed class UsersClient(ProtectedClient client, IConfiguration configura
     public const int MaxPictureReadBytes = 2 * 1024 * 1024;
     public const int MaxPictureSide = 512;
     const string PicturePath = "/api/v1/users/me/picture";
+    bool UsesBuiltInAccounts => configuration["Authentication:Provider"] is not "Supabase";
 
     /**
      * Reads the current owner's private normalized PNG through bearer-authenticated HTTP.
@@ -104,6 +105,18 @@ public sealed class UsersClient(ProtectedClient client, IConfiguration configura
         client.SendJsonAsync<object>("Users", HttpMethod.Post, "/api/v1/users/me/password", new { currentPassword, newPassword }, cancellationToken);
 
     /**
+     * Requests a new one-use code, confirmed by the account's current password.
+     * @param currentPassword The password to confirm at the Users API.
+     * @param cancellationToken Cancels leaving the account page.
+     * @return The code to display once without putting it in a URL or log.
+     */
+    public async Task<string> GenerateRecoveryCodeAsync(string currentPassword, CancellationToken cancellationToken) =>
+        (await client.SendJsonAsync<RecoveryCodeResponse>("Users", HttpMethod.Post, "/api/v1/users/me/recovery-code", new { currentPassword }, cancellationToken))?.RecoveryCode
+            ?? throw new ApiError(FailureKind.Unexpected, "The Users service did not confirm the recovery code.");
+
+    private sealed record RecoveryCodeResponse(string RecoveryCode);
+
+    /**
      * Lists application accounts after the service checks the current administrator's standing.
      * @param cancellationToken Cancels a closed administrator panel.
      * @return The service-ordered account list; no provider directory credentials or identities.
@@ -134,6 +147,7 @@ public sealed class UsersClient(ProtectedClient client, IConfiguration configura
             {
                 400 => "Choose a valid role and enter a reason of 1 to 500 characters. Inactive accounts cannot be promoted.",
                 404 => "That user is no longer available. Refresh the users list.",
+                409 when UsesBuiltInAccounts && role == "administrator" => "Promotion was refused. Refresh the users list and confirm an authenticator is configured for that built-in account.",
                 _ => "The role change was refused, for example because the account changed or it is the last active administrator. Refresh users before retrying."
             };
             throw new ApiError(failure.Kind, message, failure.Status, failure.Errors);
@@ -148,7 +162,14 @@ public sealed class UsersClient(ProtectedClient client, IConfiguration configura
     public async Task<UserProfile> BootstrapAsync(CancellationToken cancellationToken = default)
     {
         if (!SetupEnabled) throw new ApiError(FailureKind.Permission, "First-administrator setup is not enabled.", 403);
-        return await client.BootstrapFirstAdministratorAsync<UserProfile>(configuration["AdminBootstrap:Secret"]!, cancellationToken)
-            ?? throw new ApiError(FailureKind.Unexpected, "Administrator setup could not be confirmed. Reload your account before retrying.");
+        try
+        {
+            return await client.BootstrapFirstAdministratorAsync<UserProfile>(configuration["AdminBootstrap:Secret"]!, cancellationToken)
+                ?? throw new ApiError(FailureKind.Unexpected, "Administrator setup could not be confirmed. Reload your account before retrying.");
+        }
+        catch (ApiError failure) when (failure.Status == 409 && UsesBuiltInAccounts)
+        {
+            throw new ApiError(failure.Kind, "Setup was refused. Confirm this account has a configured authenticator and check whether setup is already complete.", failure.Status);
+        }
     }
 }

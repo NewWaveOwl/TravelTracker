@@ -13,6 +13,16 @@ namespace TravelTracker.Settings.Api.Tests;
 public sealed class SettingsHttpTests
 {
     [Fact]
+    public async Task HealthWrongMethodReachesRoutingWithoutABearer()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsync("/health", null);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.Contains("GET", response.Content.Headers.Allow);
+    }
+
+    [Fact]
     public async Task Get_BeforeFirstSave_ReturnsDocumentedDefaults()
     {
         using var factory = new ApiFactory();

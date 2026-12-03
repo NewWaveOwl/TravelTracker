@@ -33,8 +33,9 @@ filesystem protection, so use only local or staging credentials there.
 For the other hosts, inject values into the specific process environment.
 See [ASP.NET Core development secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets).
 
-Development may use loopback HTTP, local database settings, or an anonymous
-frontend preview. Keep these settings out of Production. Never place
+The authenticated launcher uses HTTPS on loopback for the frontend and all
+six APIs. The standalone Development API profiles still offer loopback HTTP
+for liveness and Swagger. Keep these settings out of Production. Never place
 credentials in committed appsettings or launch profiles, browser assets, URL
 user info or query strings, shell history, or diagnostic output.
 
@@ -43,6 +44,32 @@ user info or query strings, shell history, or diagnostic output.
 The [PR workflow](../.github/workflows/ci.yml) uses a disposable runner-local
 PostgreSQL instance and fake auth fixtures, so ordinary PR validation needs no
 live secrets. The host-smoke script sets the Testing environment explicitly.
+Run `pwsh -File scripts/TestTrackedConfiguration.ps1` to run the CI check for
+tracked appsettings and launch profiles. It rejects configured connection
+strings, known credential fields, private key material, JWTs and credentials
+embedded in URLs without printing configuration values. Supply database
+settings even for standalone Development startup. The launcher injects them
+automatically.
+
+CI installs the exact SDK from [global.json](../global.json) and restores the
+test solution in locked mode against the sources in [NuGet.Config](../NuGet.Config).
+NuGet Audit checks direct and transitive dependencies at all severities.
+CI also verifies that every project has a committed lockfile. Restore fails if
+the dependencies drift, an advisory is reported, or the audit source cannot
+be checked. CI also creates a CycloneDX inventory of the application's NuGet
+dependencies and publishes it as
+`traveltracker-nuget-sbom`. The inventory covers the resolved application
+package graph and excludes test projects, base images, and host operating
+system packages.
+
+Dependabot checks NuGet and GitHub Actions weekly. When changing dependencies,
+use `dotnet restore TravelTracker.slnx --force-evaluate` and
+`dotnet restore TravelTracker.Tests.slnx --force-evaluate` to refresh the
+committed `packages.lock.json` files. Review every resolved change. Update
+the PostgreSQL 17 digest in the PR workflow after verifying the replacement
+manifest in the official Docker registry. Upgrade the SDK by editing
+`global.json`.
+
 If a staging check is added to CI, scope secret injection to a protected
 environment and only the consuming step. Use a short-lived credential where
 available, keep workflow command tracing off, and publish results without
@@ -57,6 +84,14 @@ service calls, disable example seeding and parameter logging, and use separate
 database runtime and migration roles. Rotate secrets in the store and restart
 the consuming hosts. Leave migrations disabled during normal startup.
 Production startup reports missing or unsafe configuration by setting name.
+The API hosts redirect HTTP to HTTPS on port 443 by default. Set
+`ASPNETCORE_HTTPS_PORT` when the public TLS port differs. HTTPS responses send
+HSTS outside Development and Testing. The Azure Container Apps ingress
+terminates TLS and forwards the original scheme before redirection runs.
+Enable `ASPNETCORE_FORWARDEDHEADERS_ENABLED` only when direct access to the app
+port is blocked and the trusted ingress controls forwarded headers. The
+Azure readiness probes supply the same scheme on their private probe path.
+See [Azure Container Apps ingress](https://learn.microsoft.com/en-us/azure/container-apps/ingress#http-headers) and [ASP.NET Core proxy configuration](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer).
 Review the emitted logs and proxy settings before enabling HTTP tracing.
 
 ## Diagnostics and verification

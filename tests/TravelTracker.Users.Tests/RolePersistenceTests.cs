@@ -1,7 +1,9 @@
 using TravelTracker.Users.Domain.Models;
 using TravelTracker.Users.Domain.Types;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using TravelTracker.Users.Data;
+using TravelTracker.Users.Data.Repositories.Credentials;
 using TravelTracker.Users.Tests.Support;
 
 namespace TravelTracker.Users.Tests;
@@ -11,6 +13,34 @@ namespace TravelTracker.Users.Tests;
 public sealed class RolePersistenceTests
 {
     const string Issuer = "https://identity.example.test/";
+
+    [Fact]
+    public async Task BuiltInHandoverRequiresAReplacementWithConfiguredMfa()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var options = new DbContextOptionsBuilder<UsersDbContext>().UseNpgsql(database.ConnectionString).Options;
+        var credentials = new CredentialRepository(new PooledDbContextFactory<UsersDbContext>(options));
+        var initial = (await credentials.RegisterAsync(Issuer, "initial", "fixture-hash", DateTimeOffset.UtcNow, default))!;
+        var replacement = (await credentials.RegisterAsync(Issuer, "replacement", "fixture-hash", DateTimeOffset.UtcNow, default))!;
+        var subject = initial.ProviderIdentity.Subject;
+        var repository = database.Repository();
+        Assert.NotNull(await repository.BootstrapAsync(Issuer, subject, default));
+
+        var configured = new HashSet<Guid> { initial.PublicId };
+        var refused = await repository.ChangeRoleAsync(Issuer, subject, replacement.PublicId, "administrator", "traveller", "Handover", default, configured.Contains);
+        Assert.Equal("mfa-required", refused.Code);
+        Assert.Equal(UserRole.User, (await repository.FindAsync(Issuer, replacement.ProviderIdentity.Subject, default))!.Role);
+
+        configured.Add(replacement.PublicId);
+        Assert.Equal("changed", (await repository.ChangeRoleAsync(Issuer, subject, replacement.PublicId,
+            "administrator", "traveller", "Handover", default, configured.Contains)).Code);
+        configured.Remove(replacement.PublicId);
+        Assert.Equal("last-administrator", (await repository.ChangeRoleAsync(Issuer, subject, initial.PublicId,
+            "traveller", "administrator", "Step down", default, configured.Contains)).Code);
+        configured.Add(replacement.PublicId);
+        Assert.Equal("changed", (await repository.ChangeRoleAsync(Issuer, subject, initial.PublicId,
+            "traveller", "administrator", "Step down", default, configured.Contains)).Code);
+    }
 
     [Fact]
     public async Task AdministratorListsPersistedAccountsAndPromotionRecordsActorAndReason()

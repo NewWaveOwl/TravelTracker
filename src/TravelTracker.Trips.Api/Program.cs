@@ -71,6 +71,7 @@ public class TripsProgram
         builder.Services.AddTripReferences(builder.Configuration);
 
         var app = builder.Build();
+        app.UseApiHttpSecurity();
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
             ExceptionHandler = TripExceptionHandler.HandleAsync,

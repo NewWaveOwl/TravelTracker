@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
+using TravelTracker.Security.Authentication;
+using TravelTracker.Security.Hosting;
 
 namespace TravelTracker.Attractions.Api.Access;
 
@@ -18,9 +20,8 @@ public sealed class AttractionAccessMiddleware(RequestDelegate next, ILogger<Att
      */
     public async Task InvokeAsync(HttpContext context, UsersAccessClient users, CallerContext caller)
     {
-        // fail closed: only unmatched requests and explicitly anonymous endpoints skip the live standing check
         var endpoint = context.GetEndpoint();
-        if (endpoint is null || endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
+        if (ApiRoutingOutcome.IsRejection(endpoint) || endpoint?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
         {
             await next(context);
             return;
@@ -50,7 +51,7 @@ public sealed class AttractionAccessMiddleware(RequestDelegate next, ILogger<Att
                 .ExecuteAsync(context);
             return;
         }
-        caller.IsAdministrator = access.Role == "administrator";
+        caller.IsAdministrator = access.Role == "administrator" && ScopePolicies.HasAdministrativeAssurance(context.User);
         caller.IsBanned = access.Status == "banned";
         await next(context);
     }

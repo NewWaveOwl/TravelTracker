@@ -64,6 +64,7 @@ public partial class Account : IDisposable
     EditContext? passwordContext;
     string? passwordError, passwordStatus;
     bool passwordBusy;
+    int recoveryCodeVersion;
 
     protected override async Task OnInitializedAsync()
     {
@@ -555,7 +556,8 @@ public partial class Account : IDisposable
             await Users.ChangePasswordAsync(model.CurrentPassword, model.NewPassword, current.Token);
             if (!Current(version) || current.IsCancellationRequested) return;
             ResetPasswordForm();
-            passwordStatus = "Your password has been changed. Your session stays signed in.";
+            recoveryCodeVersion++;
+            passwordStatus = "Your password has been changed. Your session stays signed in. Generate a new recovery code below.";
         }
         catch (OperationCanceledException) when (current.IsCancellationRequested)
         {

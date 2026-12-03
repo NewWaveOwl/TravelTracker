@@ -298,7 +298,7 @@ public sealed class UserPictureApiTests
 
     [Fact]
     [Trait("Category", "PostgreSQL")]
-    public async Task ValidPictureSurvivesRestartAndAnInvalidReplacement()
+    public async Task IndependentDeviceReadsPrivatePictureAfterRestartAndAnInvalidReplacement()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();
         byte[] saved;
@@ -313,9 +313,21 @@ public sealed class UserPictureApiTests
 
         using var restarted = new UsersApiFactory { ProfileDatabaseConnection = database.ConnectionString };
         using var owner = restarted.Browser(restarted.Token(subject: Owner, scope: "users.read users.write"));
+        using var anonymous = restarted.Browser();
+        using var otherAccount = restarted.Browser(restarted.Token(subject: "other-device-account", scope: "users.read"));
+        using var missingCredentials = await anonymous.GetAsync(Picture);
+        using var separateAccount = await otherAccount.GetAsync(Picture);
+        Assert.Equal(HttpStatusCode.Unauthorized, missingCredentials.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, separateAccount.StatusCode);
+
         using var invalid = await UploadAsync(owner, [], "image/png");
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
-        Assert.Equal(saved, await owner.GetByteArrayAsync(Picture));
+        using var retrieved = await owner.GetAsync(Picture);
+        Assert.Equal(HttpStatusCode.OK, retrieved.StatusCode);
+        Assert.Equal("image/png", retrieved.Content.Headers.ContentType?.MediaType);
+        Assert.True(retrieved.Headers.CacheControl?.NoStore);
+        Assert.Equal("nosniff", Assert.Single(retrieved.Headers.GetValues("X-Content-Type-Options")));
+        Assert.Equal(saved, await retrieved.Content.ReadAsByteArrayAsync());
     }
 
     private static async Task<HttpResponseMessage> UploadAsync(HttpClient caller, byte[] bytes, string mediaType)

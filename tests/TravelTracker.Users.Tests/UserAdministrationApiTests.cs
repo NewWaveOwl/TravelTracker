@@ -32,6 +32,19 @@ public sealed class UserAdministrationApiTests
         Assert.Null(app.Repository.RoleChangeRequest);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("aal1")]
+    public async Task AccountAdministrationRefusesBearerWithoutMfaAssurance(string? assurance)
+    {
+        using var app = new UsersApiFactory();
+        using var client = app.Browser(app.Token(subject: "actor", scope: "users.admin", assurance: assurance));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Change(client, TargetId)).StatusCode);
+        Assert.Null(app.Repository.AdministratorListRequest);
+        Assert.Null(app.Repository.RoleChangeRequest);
+    }
+
     [Fact]
     public async Task RepositoryListDenialIsAuthoritativeDespiteProviderAdministratorClaim()
     {

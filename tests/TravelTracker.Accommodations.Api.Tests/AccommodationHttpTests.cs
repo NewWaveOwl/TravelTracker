@@ -9,6 +9,16 @@ namespace TravelTracker.Accommodations.Api.Tests;
 public sealed class AccommodationHttpTests
 {
     [Fact]
+    public async Task HealthWrongMethodReachesRoutingWithoutABearer()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsync("/health", null);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.Contains("GET", response.Content.Headers.Allow);
+    }
+
+    [Fact]
     public async Task OwnerPublishesPrivateAccommodationOnceAndOtherUsersCanThenFindIt()
     {
         using var factory = new ApiFactory();
