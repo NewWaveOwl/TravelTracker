@@ -43,6 +43,32 @@ user info or query strings, shell history, or diagnostic output.
 The [PR workflow](../.github/workflows/ci.yml) uses a disposable runner-local
 PostgreSQL instance and fake auth fixtures, so ordinary PR validation needs no
 live secrets. The host-smoke script sets the Testing environment explicitly.
+Run `pwsh -File scripts/TestTrackedConfiguration.ps1` to run the CI check for
+tracked appsettings and launch profiles. It rejects configured connection
+strings, known credential fields, private key material, JWTs and credentials
+embedded in URLs without printing configuration values. Supply database
+settings even for standalone Development startup. The launcher injects them
+automatically.
+
+CI installs the exact SDK from [global.json](../global.json) and restores the
+test solution in locked mode against the sources in [NuGet.Config](../NuGet.Config).
+NuGet Audit checks direct and transitive dependencies at all severities.
+CI also verifies that every project has a committed lockfile. Restore fails if
+the dependencies drift, an advisory is reported, or the audit source cannot
+be checked. CI also creates a CycloneDX inventory of the application's NuGet
+dependencies and publishes it as
+`traveltracker-nuget-sbom`. The inventory covers the resolved application
+package graph and excludes test projects, base images, and host operating
+system packages.
+
+Dependabot checks NuGet and GitHub Actions weekly. When changing dependencies,
+use `dotnet restore TravelTracker.slnx --force-evaluate` and
+`dotnet restore TravelTracker.Tests.slnx --force-evaluate` to refresh the
+committed `packages.lock.json` files. Review every resolved change. Update
+the PostgreSQL 17 digest in the PR workflow after verifying the replacement
+manifest in the official Docker registry. Upgrade the SDK by editing
+`global.json`.
+
 If a staging check is added to CI, scope secret injection to a protected
 environment and only the consuming step. Use a short-lived credential where
 available, keep workflow command tracing off, and publish results without
