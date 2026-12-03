@@ -60,11 +60,28 @@ public sealed class MemoryCredentialRepository : ICredentialRepository
             .FirstOrDefault(credential => credential.Account.ProviderIdentity == identity));
     }
 
-    public Task UpdateHashAsync(Guid publicId, string passwordHash, CancellationToken cancellationToken)
+    public Task<bool> TryUpdateHashAsync(Guid publicId, string expectedPasswordHash, string passwordHash, CancellationToken cancellationToken)
     {
-        var index = entries.FindIndex(entry => entry.Credential.Account.PublicId == publicId);
+        var index = entries.FindIndex(entry => entry.Credential.Account.PublicId == publicId &&
+            entry.Credential.Account.Status == UserStatus.Active && entry.Credential.PasswordHash == expectedPasswordHash);
+        if (index < 0) return Task.FromResult(false);
         entries[index] = (entries[index].Login, entries[index].Credential with { PasswordHash = passwordHash });
-        return Task.CompletedTask;
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> TrySetRecoveryCodeAsync(StoredCredential credential, string digest, CancellationToken cancellationToken) =>
+        ChangeRecovery(credential, credential with { RecoveryCodeDigest = digest });
+
+    public Task<bool> TryRecoverAsync(StoredCredential credential, string passwordHash, CancellationToken cancellationToken) =>
+        credential.RecoveryCodeDigest is null ? Task.FromResult(false) :
+            ChangeRecovery(credential, credential with { PasswordHash = passwordHash, RecoveryCodeDigest = null });
+
+    private Task<bool> ChangeRecovery(StoredCredential current, StoredCredential replacement)
+    {
+        var index = entries.FindIndex(entry => entry.Credential == current && current.Account.Status == UserStatus.Active);
+        if (index < 0) return Task.FromResult(false);
+        entries[index] = (entries[index].Login, replacement);
+        return Task.FromResult(true);
     }
 
     StoredCredential? Find(string login) => entries.FirstOrDefault(entry => entry.Login.Equals(login.Trim(), StringComparison.OrdinalIgnoreCase)).Credential;

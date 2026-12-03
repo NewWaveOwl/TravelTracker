@@ -104,6 +104,18 @@ public sealed class UsersClient(ProtectedClient client, IConfiguration configura
         client.SendJsonAsync<object>("Users", HttpMethod.Post, "/api/v1/users/me/password", new { currentPassword, newPassword }, cancellationToken);
 
     /**
+     * Requests a new one-use code, confirmed by the account's current password.
+     * @param currentPassword The password to confirm at the Users API.
+     * @param cancellationToken Cancels leaving the account page.
+     * @return The code to display once without putting it in a URL or log.
+     */
+    public async Task<string> GenerateRecoveryCodeAsync(string currentPassword, CancellationToken cancellationToken) =>
+        (await client.SendJsonAsync<RecoveryCodeResponse>("Users", HttpMethod.Post, "/api/v1/users/me/recovery-code", new { currentPassword }, cancellationToken))?.RecoveryCode
+            ?? throw new ApiError(FailureKind.Unexpected, "The Users service did not confirm the recovery code.");
+
+    private sealed record RecoveryCodeResponse(string RecoveryCode);
+
+    /**
      * Lists application accounts after the service checks the current administrator's standing.
      * @param cancellationToken Cancels a closed administrator panel.
      * @return The service-ordered account list; no provider directory credentials or identities.

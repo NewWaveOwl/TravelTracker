@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.RateLimiting;
+using TravelTracker.Frontend.Features.Users;
 
 namespace TravelTracker.Frontend.Auth;
 
@@ -60,6 +61,7 @@ public static class PasswordAuthEndpoints
         endpoints.MapGet("/auth/register", () => Results.Redirect("/sign-in?mode=register"));
         endpoints.MapPost("/auth/login", SignInAsync).RequireRateLimiting(AuthLimit);
         endpoints.MapPost("/auth/register", SignUpAsync).RequireRateLimiting(AuthLimit);
+        endpoints.MapPost("/auth/reset-password", ResetPasswordAsync).RequireRateLimiting(AuthLimit);
         endpoints.MapPost("/auth/logout", SignOutAsync);
         return endpoints;
     }
@@ -101,33 +103,67 @@ public static class PasswordAuthEndpoints
     }
 
     /**
-     * Creates an account and signs it straight in.
+     * Accepts a registration form without starting a session or revealing username availability.
      * @param context The submitted form.
      * @param antiforgery Validates the origin-bound form token.
      * @param auth Users API client.
-     * @param sessions Local revocation registry.
      * @return A fixed redirect.
      */
-    static async Task<IResult> SignUpAsync(HttpContext context, IAntiforgery antiforgery, UsersAuthClient auth, SessionRegistry sessions)
+    static async Task<IResult> SignUpAsync(HttpContext context, IAntiforgery antiforgery, UsersAuthClient auth)
     {
         if (!await ValidFormAsync(context, antiforgery)) return Results.BadRequest("The registration request could not be verified.");
         var form = await context.Request.ReadFormAsync(context.RequestAborted);
         var username = form["username"].ToString().Trim();
         var password = form["password"].ToString();
-        if (!ValidCredentials(username, password) || password.Length < 6 || password != form["passwordConfirmation"].ToString())
+        if (!ValidCredentials(username, password) || password.Length < PasswordChangeModel.MinimumLength || password != form["passwordConfirmation"].ToString())
             return Results.Redirect("/sign-in?mode=register&error=registration");
         try
         {
-            var session = await auth.RegisterAsync(username, password, context.RequestAborted);
-            if (session is null) return Results.Redirect("/sign-in?mode=register&error=registration");
-            await StartSessionAsync(context, session, sessions);
-            return Results.Redirect("/account");
+            return await auth.RegisterAsync(username, password, context.RequestAborted)
+                ? Results.Redirect("/sign-in?message=registration")
+                : Results.Redirect("/sign-in?mode=register&error=registration");
         }
         catch (Exception error) when (error is not OperationCanceledException || !context.RequestAborted.IsCancellationRequested)
         {
             context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("TravelTracker.Frontend.Auth")
                 .LogError("Registration could not reach the Users API ({FailureType}).", error.GetType().Name);
             return Results.Redirect("/sign-in?mode=register&error=unavailable");
+        }
+    }
+
+    /**
+     * Processes a recovery form without putting submitted values into cookies, session state or URLs.
+     * @param context The submitted form.
+     * @param antiforgery Validates the origin-bound form token.
+     * @param auth Users API client.
+     * @return A fixed redirect to sign in after a confirmed reset or to retry.
+     */
+    static async Task<IResult> ResetPasswordAsync(HttpContext context, IAntiforgery antiforgery, UsersAuthClient auth)
+    {
+        if (!await ValidFormAsync(context, antiforgery)) return Results.BadRequest("The recovery request could not be verified.");
+        var form = await context.Request.ReadFormAsync(context.RequestAborted);
+        var username = form["username"].ToString().Trim();
+        var recoveryCode = form["recoveryCode"].ToString().Trim();
+        var newPassword = form["newPassword"].ToString();
+        if (!ValidCredentials(username, newPassword) || newPassword.Length < PasswordChangeModel.MinimumLength ||
+            recoveryCode.Length != 64 || newPassword != form["passwordConfirmation"].ToString())
+            return Results.Redirect("/reset-password?error=invalid");
+
+        try
+        {
+            return await auth.ResetPasswordAsync(username, recoveryCode, newPassword, context.RequestAborted)
+                ? Results.Redirect("/sign-in?message=password-reset")
+                : Results.Redirect("/reset-password?error=invalid");
+        }
+        catch (HttpRequestException error) when (error.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
+        {
+            return Results.Redirect("/reset-password?error=rate-limit");
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !context.RequestAborted.IsCancellationRequested)
+        {
+            context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("TravelTracker.Frontend.Auth")
+                .LogError("Password reset could not reach the Users API ({FailureType}).", error.GetType().Name);
+            return Results.Redirect("/reset-password?error=unavailable");
         }
     }
 

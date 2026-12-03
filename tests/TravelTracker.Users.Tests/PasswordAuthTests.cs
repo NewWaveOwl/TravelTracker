@@ -35,7 +35,7 @@ public sealed class PasswordAuthTests : IDisposable
     {
         using var client = Client();
         var registered = await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "Ada", password = "correct horse" });
-        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, registered.StatusCode);
         var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "ada", password = "correct horse" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 
@@ -69,9 +69,9 @@ public sealed class PasswordAuthTests : IDisposable
     }
 
     [Theory]
-    [InlineData("abcde", HttpStatusCode.BadRequest)]
-    [InlineData("abcdef", HttpStatusCode.Created)]
-    public async Task Register_RequiresOnlyAMinimumPasswordLengthOfSix(string password, HttpStatusCode expected)
+    [InlineData("abcdefghijk", HttpStatusCode.BadRequest)]
+    [InlineData("abcdefghijkl", HttpStatusCode.NoContent)]
+    public async Task Register_RequiresOnlyAMinimumPasswordLengthOfTwelve(string password, HttpStatusCode expected)
     {
         using var client = Client();
         Assert.Equal(expected, (await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "bob", password })).StatusCode);
@@ -87,9 +87,9 @@ public sealed class PasswordAuthTests : IDisposable
         Assert.Equal(1u << 18, Iterations(store.For("ada").PasswordHash));
 
         // the framework default is 100,000, which is what hashes made before the count was raised carry
-        store.Seed("old", UsersApiFactory.Issuer, "old", new PasswordHasher<object>().HashPassword(new object(), "correct horse"));
+        store.Seed("old", UsersApiFactory.Issuer, "old", new PasswordHasher<object>().HashPassword(new object(), "oldpwd"));
         Assert.Equal(100_000u, Iterations(store.For("old").PasswordHash));
-        var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "old", password = "correct horse" });
+        var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "old", password = "oldpwd" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Assert.Equal(1u << 18, Iterations(store.For("old").PasswordHash));
     }
@@ -135,12 +135,26 @@ public sealed class PasswordAuthTests : IDisposable
     }
 
     [Fact]
-    public async Task Register_RefusesDuplicateAndWeakInput()
+    public async Task Register_ExistingAndNewUsernamesReturnTheSameEmptyResponse()
     {
         using var client = Client();
-        var first = new { username = "ada", password = "correct horse" };
-        await client.PostAsJsonAsync("/api/v1/auth/register", first);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/v1/auth/register", first)).StatusCode);
+        var created = await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "ada", password = "correct horse" });
+        var stored = store.For("ada");
+        var duplicate = await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "ADA", password = "different password" });
+
+        Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
+        Assert.Equal(created.StatusCode, duplicate.StatusCode);
+        Assert.True(created.Headers.CacheControl?.NoStore);
+        Assert.True(duplicate.Headers.CacheControl?.NoStore);
+        Assert.Empty(await created.Content.ReadAsByteArrayAsync());
+        Assert.Empty(await duplicate.Content.ReadAsByteArrayAsync());
+        Assert.Equal(stored, store.For("ada"));
+    }
+
+    [Fact]
+    public async Task Register_RefusesMalformedInput()
+    {
+        using var client = Client();
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "not a valid name", password = "correct horse" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "bob", password = "short" })).StatusCode);
     }

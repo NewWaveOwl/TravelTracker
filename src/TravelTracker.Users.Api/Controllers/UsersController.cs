@@ -154,7 +154,8 @@ public sealed class UsersController(IUserRepository repository, ProfileRepositor
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["currentPassword"] = ["The current password is not correct."] });
         }
 
-        await credentials.UpdateHashAsync(stored.Account.PublicId, PasswordCredentials.Hash(newPassword), cancellationToken);
+        if (!await credentials.TryUpdateHashAsync(stored.Account.PublicId, stored.PasswordHash, PasswordCredentials.Hash(newPassword), cancellationToken))
+            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The account changed. Try again.");
         logger.LogInformation("Password changed for the signed-in account.");
         return Results.NoContent();
     }

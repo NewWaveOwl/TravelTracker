@@ -57,6 +57,7 @@ public sealed class PasswordSignInTests
     [InlineData("/auth/login")]
     [InlineData("/auth/register")]
     [InlineData("/auth/logout")]
+    [InlineData("/auth/reset-password")]
     public async Task CredentialAndLogoutPostsRequireAntiforgery(string path)
     {
         using var host = new FrontendFactory();
@@ -68,20 +69,23 @@ public sealed class PasswordSignInTests
     }
 
     [Fact]
-    public async Task RegistrationSignsTheNewAccountStraightIn()
+    public async Task RegistrationAcknowledgesSubmissionAndPromptsForSignIn()
     {
         using var host = new FrontendFactory();
         var browser = host.CreateBrowser();
         var token = FrontendFactory.AntiforgeryTokenFrom(await browser.GetStringAsync("/sign-in?mode=register"));
         var result = await browser.PostAsync("/auth/register", Form(token, ("username", "new_user"), ("password", "fixture-password"), ("passwordConfirmation", "fixture-password")));
-        Assert.Equal("/account", result.Headers.Location?.OriginalString);
+        Assert.Equal("/sign-in?message=registration", result.Headers.Location?.OriginalString);
         Assert.Equal(1, host.Users.RegisterRequests);
-        Assert.Contains("traveller_1", await browser.GetStringAsync("/account"));
+        Assert.Equal(0, host.Users.LoginRequests);
+        Assert.False(result.Headers.Contains("Set-Cookie"));
+        Assert.Contains("Registration received", await browser.GetStringAsync(result.Headers.Location));
+        Assert.Contains("Sign in to view your profile", await browser.GetStringAsync("/account"));
     }
 
     [Theory]
     [InlineData("fixture-password", "different-password")]
-    [InlineData("short", "short")]
+    [InlineData("abcdefghijk", "abcdefghijk")]
     public async Task RegistrationChecksPasswordsLocallyBeforeCallingUsers(string password, string confirmation)
     {
         using var host = new FrontendFactory();
@@ -93,15 +97,32 @@ public sealed class PasswordSignInTests
     }
 
     [Fact]
-    public async Task ATakenUsernameIsRefusedWithoutStartingASession()
+    public async Task ARejectedRegistrationRemainsOnTheForm()
     {
         using var host = new FrontendFactory();
-        host.Users.Reject = HttpStatusCode.Conflict;
+        host.Users.Reject = HttpStatusCode.BadRequest;
         var browser = host.CreateBrowser();
         var token = FrontendFactory.AntiforgeryTokenFrom(await browser.GetStringAsync("/sign-in?mode=register"));
         var result = await browser.PostAsync("/auth/register", Form(token, ("username", "taken"), ("password", "fixture-password"), ("passwordConfirmation", "fixture-password")));
         Assert.Equal("/sign-in?mode=register&error=registration", result.Headers.Location?.OriginalString);
         Assert.Contains("Sign in to view your profile", await browser.GetStringAsync("/account"));
+    }
+
+    [Fact]
+    public async Task PasswordResetSubmitsTheCodeAndPromptsForSignIn()
+    {
+        using var host = new FrontendFactory();
+        var browser = host.CreateBrowser();
+        var token = FrontendFactory.AntiforgeryTokenFrom(await browser.GetStringAsync("/reset-password"));
+        var code = new string('a', 64);
+
+        var result = await browser.PostAsync("/auth/reset-password", Form(token, ("username", "traveller_1"),
+            ("recoveryCode", code), ("newPassword", "fixture-password"), ("passwordConfirmation", "fixture-password")));
+
+        Assert.Equal("/sign-in?message=password-reset", result.Headers.Location?.OriginalString);
+        Assert.Equal(1, host.Users.ResetRequests);
+        Assert.DoesNotContain(code, await browser.GetStringAsync(result.Headers.Location));
+        Assert.Contains("Your password changed", await browser.GetStringAsync(result.Headers.Location));
     }
 
     [Fact]

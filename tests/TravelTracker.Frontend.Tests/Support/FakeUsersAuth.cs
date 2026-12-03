@@ -6,7 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace TravelTracker.Frontend.Tests.Support;
 
-/** Answers the Users API login and register calls with a signed token, without network access. */
+/** Answers the Users API login with a signed token and acknowledges registration. */
 public sealed class FakeUsersAuth(TimeProvider clock) : HttpMessageHandler
 {
     public const string Subject = "c614a53c-1ff7-43b3-bab0-37a68c806a72";
@@ -19,6 +19,7 @@ public sealed class FakeUsersAuth(TimeProvider clock) : HttpMessageHandler
     public bool Unreachable { get; set; }
     public int LoginRequests { get; private set; }
     public int RegisterRequests { get; private set; }
+    public int ResetRequests { get; private set; }
     public string? LastUsername { get; private set; }
     public string? LastToken { get; private set; }
 
@@ -29,10 +30,13 @@ public sealed class FakeUsersAuth(TimeProvider clock) : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath;
         if (path == "/api/v1/auth/login") LoginRequests++;
         else if (path == "/api/v1/auth/register") RegisterRequests++;
+        else if (path == "/api/v1/auth/reset-password") ResetRequests++;
         else return new HttpResponseMessage(HttpStatusCode.NotFound);
         var submitted = await request.Content!.ReadFromJsonAsync<Dictionary<string, string>>(cancellationToken);
         LastUsername = submitted!["username"];
         if (Reject is { } status) return new HttpResponseMessage(status) { Content = new StringContent("private-provider-diagnostic") };
+
+        if (path.EndsWith("register") || path.EndsWith("reset-password")) return new HttpResponseMessage(HttpStatusCode.NoContent);
 
         var now = clock.GetUtcNow().UtcDateTime;
         LastToken = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
@@ -43,7 +47,7 @@ public sealed class FakeUsersAuth(TimeProvider clock) : HttpMessageHandler
             Expires = now.AddSeconds(ExpiresInSeconds),
             SigningCredentials = new SigningCredentials(new ECDsaSecurityKey(key), SecurityAlgorithms.EcdsaSha256),
         });
-        return new HttpResponseMessage(path.EndsWith("register") ? HttpStatusCode.Created : HttpStatusCode.OK)
+        return new HttpResponseMessage(HttpStatusCode.OK)
         { Content = JsonContent.Create(new { accessToken = LastToken, expiresIn = ExpiresInSeconds, scope = Scope, tokenType = "Bearer" }) };
     }
 

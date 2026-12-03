@@ -9,7 +9,7 @@ namespace TravelTracker.Users.Api.Services;
 public static class PasswordCredentials
 {
     /** Shortest accepted password, counted in characters. */
-    public const int MinimumLength = 6;
+    public const int MinimumLength = 12;
 
     /** Longest accepted password, counted in characters. */
     public const int MaximumLength = 128;

@@ -377,7 +377,7 @@ public sealed class AccountTests : BunitContext
         authentication.SignIn("token", clock.GetUtcNow().AddMinutes(5));
         var page = Render<Account>();
         page.WaitForAssertion(() => Assert.Contains("traveller_1", page.Markup));
-        FillPasswordForm(page, "old secret", "new secret", "new secret");
+        FillPasswordForm(page, "old secret", "new secret password", "new secret password");
 
         SubmitPasswordForm(page);
 
@@ -387,7 +387,7 @@ public sealed class AccountTests : BunitContext
         page.WaitForAssertion(() => Assert.Contains("Your password has been changed", page.Markup));
         Assert.Contains("\"currentPassword\":\"old secret\"", posted);
         Assert.DoesNotContain("old secret", page.Markup);
-        Assert.DoesNotContain("new secret", page.Markup);
+        Assert.DoesNotContain("new secret password", page.Markup);
     }
 
     [Fact]
@@ -402,7 +402,7 @@ public sealed class AccountTests : BunitContext
         page.WaitForAssertion(() => Assert.Contains("traveller_1", page.Markup));
         page.Find("button").Click();
         page.Find("#profile-address").Change("draft address");
-        FillPasswordForm(page, "wrong secret", "new secret", "new secret");
+        FillPasswordForm(page, "wrong secret", "new secret password", "new secret password");
 
         SubmitPasswordForm(page);
 
@@ -421,7 +421,7 @@ public sealed class AccountTests : BunitContext
         authentication.SignIn("token", clock.GetUtcNow().AddMinutes(5));
         var page = Render<Account>();
         page.WaitForAssertion(() => Assert.Contains("traveller_1", page.Markup));
-        FillPasswordForm(page, "old secret", "new secret", "new secret");
+        FillPasswordForm(page, "old secret", "new secret password", "new secret password");
 
         SubmitPasswordForm(page);
 
@@ -442,7 +442,7 @@ public sealed class AccountTests : BunitContext
         authentication.SignIn("token", clock.GetUtcNow().AddMinutes(5));
         var page = Render<Account>();
         page.WaitForAssertion(() => Assert.Contains("traveller_1", page.Markup));
-        FillPasswordForm(page, "old secret", "new secret", "new secre");
+        FillPasswordForm(page, "old secret", "new secret password", "new secre");
 
         SubmitPasswordForm(page);
 
