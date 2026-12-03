@@ -19,7 +19,7 @@ public sealed class PasswordRecoveryTests
 
     static UsersApiFactory Seeded()
     {
-        var app = new UsersApiFactory();
+        var app = new UsersApiFactory { EnableLocalTokenIssuance = true };
         app.Credentials.Seed(Username, UsersApiFactory.Issuer, Subject, PasswordCredentials.Hash(Password));
         return app;
     }
@@ -52,6 +52,54 @@ public sealed class PasswordRecoveryTests
         Assert.Equal(HttpStatusCode.BadRequest, repeated.StatusCode);
         Assert.Equal(hash, app.Credentials.For(Username).PasswordHash);
         Assert.DoesNotContain(app.Logs.Entries, entry => entry.Contains(code, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ResetBetweenPasswordReadAndVerificationRejectsTheStaleLogin()
+    {
+        using var app = Seeded();
+        using var owner = app.Browser(app.Token(subject: Subject, scope: "users.write"));
+        using var anonymous = app.Browser();
+        var code = await GenerateAsync(owner);
+        var fetched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var continueLogin = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        app.Credentials.AfterLoginLookup = async cancellationToken =>
+        {
+            if (Interlocked.Increment(ref calls) != 1) return;
+            fetched.SetResult();
+            await continueLogin.Task.WaitAsync(cancellationToken);
+        };
+        var login = anonymous.PostAsJsonAsync("/api/v1/auth/login", new { username = Username, password = Password });
+        try
+        {
+            await fetched.Task.WaitAsync(TimeSpan.FromSeconds(15));
+            using var reset = await anonymous.PostAsJsonAsync(ResetPath,
+                new { username = Username, recoveryCode = code, newPassword = NewPassword });
+            Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
+        }
+        finally
+        {
+            continueLogin.SetResult();
+        }
+
+        using var stale = await login;
+        Assert.Equal(HttpStatusCode.Unauthorized, stale.StatusCode);
+    }
+
+    [Fact]
+    public async Task ChangingThePasswordInvalidatesThePreviouslyGeneratedCode()
+    {
+        using var app = Seeded();
+        using var owner = app.Browser(app.Token(subject: Subject, scope: "users.write"));
+        using var anonymous = app.Browser();
+        var code = await GenerateAsync(owner);
+        using var changed = await owner.PostAsJsonAsync("/api/v1/users/me/password",
+            new { currentPassword = Password, newPassword = NewPassword });
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        using var reset = await anonymous.PostAsJsonAsync(ResetPath, new { username = Username, recoveryCode = code, newPassword = Password });
+        Assert.Equal(HttpStatusCode.BadRequest, reset.StatusCode);
+        Assert.Null(app.Credentials.For(Username).RecoveryCodeDigest);
     }
 
     [Fact]

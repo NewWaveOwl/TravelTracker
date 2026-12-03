@@ -68,29 +68,38 @@ public sealed class AuthController(ICredentialRepository credentials, TokenIssue
     public async Task<IResult> Login(CredentialsRequest request)
     {
         if (Unavailable() is { } unavailable) return unavailable;
-        if (await throttle.RetryAfterAsync(request.Username, HttpContext.RequestAborted) is { } retryAfter)
+        var cancellationToken = HttpContext.RequestAborted;
+        if (await throttle.TryBeginAsync(request.Username, cancellationToken) is { } retryAfter)
         {
             logger.LogWarning("Sign-in refused: the username is locked after repeated failures.");
             Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
             return Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Too many failed sign-ins. Try again later.");
         }
-        var stored = await credentials.FindAsync(request.Username, HttpContext.RequestAborted);
+        var stored = await credentials.FindAsync(request.Username, cancellationToken);
         var result = PasswordCredentials.Verify(stored?.PasswordHash ?? DummyHash, request.Password);
         if (stored is null || result == PasswordVerificationResult.Failed)
         {
-            await throttle.RecordFailureAsync(request.Username, HttpContext.RequestAborted);
             logger.LogWarning("Sign-in refused: unknown username or wrong password.");
             return Results.Unauthorized();
         }
-        await throttle.ResetAsync(request.Username, HttpContext.RequestAborted);
-        if (stored.Account.Status == UserStatus.Active && result == PasswordVerificationResult.SuccessRehashNeeded &&
-            !await credentials.TryUpdateHashAsync(stored.Account.PublicId, stored.PasswordHash, PasswordCredentials.Hash(request.Password), HttpContext.RequestAborted))
-            return Results.Unauthorized();
-        if (tokens.ForAccount(stored.Account) is not { } token)
+        if (stored.Account.Status != UserStatus.Active)
         {
             logger.LogWarning("Sign-in refused: the account is {Status}.", stored.Account.Status);
             return Results.Forbid();
         }
+        var verifiedHash = stored.PasswordHash;
+        if (result == PasswordVerificationResult.SuccessRehashNeeded)
+        {
+            verifiedHash = PasswordCredentials.Hash(request.Password);
+            if (!await credentials.TryUpdateHashAsync(stored.Account.PublicId, stored.PasswordHash, verifiedHash, cancellationToken))
+                return Results.Unauthorized();
+        }
+        var current = await credentials.FindByIdentityAsync(stored.Account.ProviderIdentity, cancellationToken);
+        if (current is null || current.PasswordHash != verifiedHash || current.Account.Role != stored.Account.Role ||
+            tokens.ForAccount(current.Account) is not { } token)
+            return Results.Unauthorized();
+
+        await throttle.ResetAsync(request.Username, cancellationToken);
         return Results.Ok(token);
     }
 

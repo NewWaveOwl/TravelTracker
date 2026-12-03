@@ -48,7 +48,7 @@ The planned backend has six logical services. Each is intended to own its data a
 
 ## 3. Accounts and access
 
-TravelTracker has built-in username and password accounts. The Users service checks passwords against its own PostgreSQL database and issues short-lived signed access tokens; the Blazor server signs travellers in through it and forwards the token to the APIs, which verify it with a shared public key. There is no email, confirmation or password reset. The Users service also keeps profiles, roles, account standing and audit history. See [API authentication](authentication.md).
+TravelTracker has built-in username and password accounts. The Users service checks passwords against its own PostgreSQL database and issues signed access tokens. The Blazor server forwards those tokens to the APIs, which verify them with the configured public keys. Travellers can recover built-in accounts with a previously generated one-use code. The Users service also keeps profiles, roles, account standing and audit history. See [API authentication](authentication.md).
 
 Every account is a traveller or an administrator, and is active, banned or deactivated.
 
@@ -61,7 +61,7 @@ Every account is a traveller or an administrator, and is active, banned or deact
 | Administrator | Manage accounts and the shared catalogue; cannot see other people's private trips |
 
 - **Privacy.** Another person's private item looks like it does not exist. Something you can see but not change is refused as forbidden.
-- **Sessions.** Signing in starts a private session that ends automatically after a period of inactivity, and also on logout, password change or deactivation.
+- **Sessions.** Signing out ends the current frontend session. Previously issued access tokens expire on their original schedule, including after a password change. Protected operations check the account's live standing where required by their API contract.
 - **Admin safeguards.** Every status change needs a written reason and leaves a permanent audit entry. The last active administrator cannot be disabled or deleted.
 - **Deletion.** Deleted accounts and trips vanish immediately. Their data is cleaned up in each service afterwards, with progress visible to administrators, and removed for good after a grace period.
 

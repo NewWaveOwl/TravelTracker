@@ -51,6 +51,7 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
     internal SupabaseIdentityHandler Identity { get; } = new();
     string TokenIssuer => Supabase ? SupabaseIssuer : Issuer;
     public string? ProfileDatabaseConnection { get; init; }
+    public bool EnableLocalTokenIssuance { get; init; }
     public IInterceptor? ProfileSaveInterceptor { get; init; }
 
     static MemoryCredentialRepository WithAdministratorLogin()
@@ -72,6 +73,7 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
         {
             ["ConnectionStrings:Users"] = ProfileDatabaseConnection ?? "Host=unused.test;Database=unused",
             ["Authentication:Bearer:PublicKey"] = signingKey.ExportSubjectPublicKeyInfoPem(),
+            ["Authentication:Issuer:PrivateKey"] = EnableLocalTokenIssuance ? signingKey.ExportPkcs8PrivateKeyPem() : null,
             ["Authentication:Bearer:ValidAlgorithms:0"] = "RS256",
             ["Authentication:Bearer:Provider"] = Supabase ? "Supabase" : "Local",
             ["Authentication:Bearer:Authority"] = Supabase ? SupabaseIssuer : "",

@@ -18,26 +18,21 @@ public sealed class LoginThrottle(TimeProvider timeProvider, ILoginThrottleStore
     public static readonly TimeSpan LockDuration = TimeSpan.FromMinutes(15);
 
     /**
-     * Reports whether a username is currently locked.
+     * Reserves an attempt before validating a credential, across all Users replicas.
      * @param username The submitted username.
-     * @param cancellationToken Cancels the lookup.
+     * @param cancellationToken Cancels the reservation.
      * @return The time left on the lock, or null when sign-in may proceed.
      */
-    public async Task<TimeSpan?> RetryAfterAsync(string username, CancellationToken cancellationToken)
+    public async Task<TimeSpan?> TryBeginAsync(string username, CancellationToken cancellationToken)
     {
-        var lockedUntil = await store.ReadLockAsync(Key(username), cancellationToken);
-        var remaining = lockedUntil - timeProvider.GetUtcNow();
-        return remaining > TimeSpan.Zero ? remaining : null;
-    }
+        var key = Key(username);
+        if (await store.TryReserveAsync(key, timeProvider.GetUtcNow(), LockDuration, MaxFailures, cancellationToken))
+            return null;
 
-    /**
-     * Records a failed sign-in for an existing or unknown username.
-     * @param username The submitted username.
-     * @param cancellationToken Cancels the write.
-     * @return Completion when the shared store records the failure.
-     */
-    public Task RecordFailureAsync(string username, CancellationToken cancellationToken) =>
-        store.RecordAsync(Key(username), timeProvider.GetUtcNow(), LockDuration, MaxFailures, cancellationToken);
+        var lockedUntil = await store.ReadLockAsync(key, cancellationToken);
+        var remaining = lockedUntil - timeProvider.GetUtcNow();
+        return remaining > TimeSpan.Zero ? remaining : TimeSpan.FromSeconds(1);
+    }
 
     /**
      * Clears failures after successful authentication.

@@ -41,9 +41,11 @@ public interface ICredentialRepository
      * @param expectedPasswordHash The verified current hash, protecting a newer credential.
      * @param passwordHash The new hash.
      * @param cancellationToken Cancels the save.
+     * @param invalidateRecoveryCode Whether this is an explicit password change that invalidates recovery codes.
      * @return Whether the current active credential was updated.
      */
-    Task<bool> TryUpdateHashAsync(Guid publicId, string expectedPasswordHash, string passwordHash, CancellationToken cancellationToken);
+    Task<bool> TryUpdateHashAsync(Guid publicId, string expectedPasswordHash, string passwordHash,
+        CancellationToken cancellationToken, bool invalidateRecoveryCode = false);
 
     /**
      * Replaces the recovery code only while the verified credential is current.

@@ -12,15 +12,15 @@ public interface ILoginThrottleStore
     Task<DateTimeOffset?> ReadLockAsync(string key, CancellationToken cancellationToken);
 
     /**
-     * Records a failure, pruning older failures and preserving any active lock.
+     * Reserves a credential check, pruning older attempts and preserving any active lock.
      * @param key The hash of the normalized username.
-     * @param now The time the failure was recorded.
-     * @param window The sliding failure window and lock duration.
-     * @param maxFailures The number of failures that triggers a lock.
+     * @param now The time of the requested check.
+     * @param window The sliding attempt window and lock duration.
+     * @param maxFailures The number of uncleared attempts that triggers a lock.
      * @param cancellationToken Cancels the write.
-     * @return Completion when the failure has been recorded.
+     * @return Whether the store granted a credential check.
      */
-    Task RecordAsync(string key, DateTimeOffset now, TimeSpan window, int maxFailures, CancellationToken cancellationToken);
+    Task<bool> TryReserveAsync(string key, DateTimeOffset now, TimeSpan window, int maxFailures, CancellationToken cancellationToken);
 
     /**
      * Clears the failures for an authenticated account.

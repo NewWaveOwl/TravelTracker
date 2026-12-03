@@ -18,7 +18,7 @@ public sealed class PostgresLoginThrottleStore(IDbContextFactory<UsersDbContext>
     }
 
     /** @inheritdoc */
-    public async Task RecordAsync(string key, DateTimeOffset now, TimeSpan window, int maxFailures, CancellationToken cancellationToken)
+    public async Task<bool> TryReserveAsync(string key, DateTimeOffset now, TimeSpan window, int maxFailures, CancellationToken cancellationToken)
     {
         await using var database = await factory.CreateDbContextAsync(cancellationToken);
         var cutoff = now - window;
@@ -32,7 +32,7 @@ public sealed class PostgresLoginThrottleStore(IDbContextFactory<UsersDbContext>
             )
             """, cancellationToken);
 
-        await database.Database.ExecuteSqlAsync($"""
+        return await database.Database.ExecuteSqlAsync($"""
             INSERT INTO "LoginThrottle" AS throttle ("Key", "Failures", "ExpiresAt")
             VALUES ({key}, ARRAY[{now}], {newLock})
             ON CONFLICT ("Key") DO UPDATE
@@ -48,7 +48,7 @@ public sealed class PostgresLoginThrottleStore(IDbContextFactory<UsersDbContext>
                 ) recent
             )
             WHERE throttle."LockedUntil" IS NULL OR throttle."LockedUntil" <= {now}
-            """, cancellationToken);
+            """, cancellationToken) == 1;
     }
 
     /** @inheritdoc */

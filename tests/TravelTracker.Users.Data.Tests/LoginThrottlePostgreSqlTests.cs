@@ -28,16 +28,17 @@ public sealed partial class UserRepositoryPostgreSqlTests
                 """, cancellationToken);
         }
 
-        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ =>
+        var reservations = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ =>
             new PostgresLoginThrottleStore(CreateFactory(database.ConnectionString))
-                .RecordAsync(newcomer, now, window, 5, cancellationToken)));
+                .TryReserveAsync(newcomer, now, window, 5, cancellationToken)));
+        Assert.Equal(5, reservations.Count(accepted => accepted));
 
         var otherReplica = new PostgresLoginThrottleStore(CreateFactory(database.ConnectionString));
         Assert.Equal(lockEnd, await otherReplica.ReadLockAsync(newcomer, cancellationToken));
-        await otherReplica.RecordAsync(newcomer, now.AddMinutes(1), window, 5, cancellationToken);
+        Assert.False(await otherReplica.TryReserveAsync(newcomer, now.AddMinutes(1), window, 5, cancellationToken));
         Assert.Equal(lockEnd, await otherReplica.ReadLockAsync(newcomer, cancellationToken));
         Assert.Equal(lockEnd, await otherReplica.ReadLockAsync(previouslyLocked, cancellationToken));
-        await otherReplica.RecordAsync(newcomer, lockEnd, window, 5, cancellationToken);
+        Assert.True(await otherReplica.TryReserveAsync(newcomer, lockEnd, window, 5, cancellationToken));
         Assert.Null(await otherReplica.ReadLockAsync(newcomer, cancellationToken));
         await otherReplica.ClearAsync(newcomer, cancellationToken);
         Assert.Null(await otherReplica.ReadLockAsync(newcomer, cancellationToken));
