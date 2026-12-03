@@ -35,7 +35,7 @@ public sealed class PasswordAuthTests : IDisposable
     {
         using var client = Client();
         var registered = await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "Ada", password = "correct horse" });
-        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, registered.StatusCode);
         var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "ada", password = "correct horse" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 
@@ -70,7 +70,7 @@ public sealed class PasswordAuthTests : IDisposable
 
     [Theory]
     [InlineData("abcdefghijk", HttpStatusCode.BadRequest)]
-    [InlineData("abcdefghijkl", HttpStatusCode.Created)]
+    [InlineData("abcdefghijkl", HttpStatusCode.NoContent)]
     public async Task Register_RequiresOnlyAMinimumPasswordLengthOfTwelve(string password, HttpStatusCode expected)
     {
         using var client = Client();
@@ -135,12 +135,26 @@ public sealed class PasswordAuthTests : IDisposable
     }
 
     [Fact]
-    public async Task Register_RefusesDuplicateAndWeakInput()
+    public async Task Register_ExistingAndNewUsernamesReturnTheSameEmptyResponse()
     {
         using var client = Client();
-        var first = new { username = "ada", password = "correct horse" };
-        await client.PostAsJsonAsync("/api/v1/auth/register", first);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/v1/auth/register", first)).StatusCode);
+        var created = await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "ada", password = "correct horse" });
+        var stored = store.For("ada");
+        var duplicate = await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "ADA", password = "different password" });
+
+        Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
+        Assert.Equal(created.StatusCode, duplicate.StatusCode);
+        Assert.True(created.Headers.CacheControl?.NoStore);
+        Assert.True(duplicate.Headers.CacheControl?.NoStore);
+        Assert.Empty(await created.Content.ReadAsByteArrayAsync());
+        Assert.Empty(await duplicate.Content.ReadAsByteArrayAsync());
+        Assert.Equal(stored, store.For("ada"));
+    }
+
+    [Fact]
+    public async Task Register_RefusesMalformedInput()
+    {
+        using var client = Client();
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "not a valid name", password = "correct horse" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "bob", password = "short" })).StatusCode);
     }

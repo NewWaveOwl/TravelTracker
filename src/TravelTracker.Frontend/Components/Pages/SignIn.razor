@@ -43,6 +43,10 @@ else
         {
             <p role="status">Your email is confirmed. Sign in to continue.</p>
         }
+        else if (Message == "registration" && !Supabase)
+        {
+            <p role="status">Registration received. Sign in with your username and password.</p>
+        }
         <form method="post" action="@(Register ? "/auth/register" : "/auth/login")">
             <AntiforgeryToken />
             <div class="profile-field">

@@ -102,14 +102,13 @@ public static class PasswordAuthEndpoints
     }
 
     /**
-     * Creates an account and signs it straight in.
+     * Accepts a registration form without starting a session or revealing username availability.
      * @param context The submitted form.
      * @param antiforgery Validates the origin-bound form token.
      * @param auth Users API client.
-     * @param sessions Local revocation registry.
      * @return A fixed redirect.
      */
-    static async Task<IResult> SignUpAsync(HttpContext context, IAntiforgery antiforgery, UsersAuthClient auth, SessionRegistry sessions)
+    static async Task<IResult> SignUpAsync(HttpContext context, IAntiforgery antiforgery, UsersAuthClient auth)
     {
         if (!await ValidFormAsync(context, antiforgery)) return Results.BadRequest("The registration request could not be verified.");
         var form = await context.Request.ReadFormAsync(context.RequestAborted);
@@ -119,10 +118,9 @@ public static class PasswordAuthEndpoints
             return Results.Redirect("/sign-in?mode=register&error=registration");
         try
         {
-            var session = await auth.RegisterAsync(username, password, context.RequestAborted);
-            if (session is null) return Results.Redirect("/sign-in?mode=register&error=registration");
-            await StartSessionAsync(context, session, sessions);
-            return Results.Redirect("/account");
+            return await auth.RegisterAsync(username, password, context.RequestAborted)
+                ? Results.Redirect("/sign-in?message=registration")
+                : Results.Redirect("/sign-in?mode=register&error=registration");
         }
         catch (Exception error) when (error is not OperationCanceledException || !context.RequestAborted.IsCancellationRequested)
         {

@@ -29,9 +29,9 @@ public sealed class AuthController(ICredentialRepository credentials, TokenIssue
     private static readonly string DummyHash = PasswordCredentials.Hash("not-a-real-password");
 
     /**
-     * Creates a traveller account and signs it in.
+     * Attempts to create a traveller without disclosing whether the username exists.
      * @param request The username and password.
-     * @return The token on success, or a validation, conflict or availability failure.
+     * @return The same empty acknowledgment for any valid submission, or a validation or availability failure.
      */
     [HttpPost("register")]
     public async Task<IResult> Register(CredentialsRequest request)
@@ -47,15 +47,10 @@ public sealed class AuthController(ICredentialRepository credentials, TokenIssue
         if (errors.Count != 0) return Results.ValidationProblem(errors);
 
         var issuer = configuration["Authentication:Bearer:Issuer"]!;
-        var account = await credentials.RegisterAsync(issuer, username, PasswordCredentials.Hash(request.Password),
+        await credentials.RegisterAsync(issuer, username, PasswordCredentials.Hash(request.Password),
             timeProvider.GetUtcNow(), HttpContext.RequestAborted);
-        if (account is null)
-        {
-            logger.LogInformation("Registration refused: the username is already registered.");
-            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "That username is already taken.");
-        }
-        logger.LogInformation("Registered a new traveller account.");
-        return Results.Json(tokens.ForAccount(account), statusCode: StatusCodes.Status201Created);
+        Response.Headers.CacheControl = "no-store";
+        return Results.NoContent();
     }
 
     /**
