@@ -53,6 +53,7 @@ public class UsersProgram
             .RemoveAllLoggers()
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         var app = builder.Build();
+        app.UseApiHttpSecurity();
         if (app.Environment.IsProduction())
             builder.RequireDatabaseConnection("Users");
         app.Logger.LogInformation("Users host starting; AuthProvider={AuthProvider}, ApplyMigrations={ApplyMigrations}, AllowedServiceSubjects={ServiceSubjectCount}, Bootstrap configured={BootstrapConfigured}, ServiceToken configured={ServiceTokenConfigured}.",

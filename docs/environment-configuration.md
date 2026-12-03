@@ -33,8 +33,9 @@ filesystem protection, so use only local or staging credentials there.
 For the other hosts, inject values into the specific process environment.
 See [ASP.NET Core development secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets).
 
-Development may use loopback HTTP, local database settings, or an anonymous
-frontend preview. Keep these settings out of Production. Never place
+The authenticated launcher uses HTTPS on loopback for the frontend and all
+six APIs. The standalone Development API profiles still offer loopback HTTP
+for liveness and Swagger. Keep these settings out of Production. Never place
 credentials in committed appsettings or launch profiles, browser assets, URL
 user info or query strings, shell history, or diagnostic output.
 
@@ -57,6 +58,14 @@ service calls, disable example seeding and parameter logging, and use separate
 database runtime and migration roles. Rotate secrets in the store and restart
 the consuming hosts. Leave migrations disabled during normal startup.
 Production startup reports missing or unsafe configuration by setting name.
+The API hosts redirect HTTP to HTTPS on port 443 by default. Set
+`ASPNETCORE_HTTPS_PORT` when the public TLS port differs. HTTPS responses send
+HSTS outside Development and Testing. The Azure Container Apps ingress
+terminates TLS and forwards the original scheme before redirection runs.
+Enable `ASPNETCORE_FORWARDEDHEADERS_ENABLED` only when direct access to the app
+port is blocked and the trusted ingress controls forwarded headers. The
+Azure readiness probes supply the same scheme on their private probe path.
+See [Azure Container Apps ingress](https://learn.microsoft.com/en-us/azure/container-apps/ingress#http-headers) and [ASP.NET Core proxy configuration](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer).
 Review the emitted logs and proxy settings before enabling HTTP tracing.
 
 ## Diagnostics and verification

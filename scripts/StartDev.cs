@@ -14,7 +14,7 @@ using System.Text.RegularExpressions;
 
 const string usage = "dotnet run --file scripts/StartDev.cs [-- [--local-db | --supabase] [--setup | --check-config] [--apply-migrations]]";
 const string usersUrl = "https://localhost:5101";
-const string frontendUrl = "http://localhost:5100";
+const string frontendUrl = "https://localhost:5100";
 const string audience = "traveltracker-api";
 
 if (args is ["--help"])
@@ -126,18 +126,18 @@ try
 
     if (OperatingSystem.IsLinux())
     {
-        // dev-certs cannot mark the certificate trusted on most distributions, and only the hosts calling Users over https need
-        // it, so export the public certificate and point OpenSSL (and so every child process) at it for this launch only
-        await RunDotnetAsync(repo, ["dev-certs", "https"], "Could not create the Users development certificate.", shutdown.Token);
+        // Make the local certificate available to the launcher's probes and workload HTTP clients.
+        // Browser trust follows the workstation's own certificate configuration.
+        await RunDotnetAsync(repo, ["dev-certs", "https"], "Could not create the TravelTracker development certificate.", shutdown.Token);
         trustFolder = Directory.CreateTempSubdirectory("traveltracker-trust-");
-        await RunDotnetAsync(repo, ["dev-certs", "https", "--export-path", Path.Combine(trustFolder.FullName, "users-dev.pem"), "--format", "Pem"],
-            "Could not export the Users development certificate.", shutdown.Token);
+        await RunDotnetAsync(repo, ["dev-certs", "https", "--export-path", Path.Combine(trustFolder.FullName, "traveltracker-dev.pem"), "--format", "Pem"],
+            "Could not export the TravelTracker development certificate.", shutdown.Token);
         Environment.SetEnvironmentVariable("SSL_CERT_DIR", trustFolder.FullName + Path.PathSeparator
             + (Environment.GetEnvironmentVariable("SSL_CERT_DIR") is { Length: > 0 } existing ? existing : "/etc/ssl/certs"));
     }
     else
         await RunDotnetAsync(repo, ["dev-certs", "https", "--check", "--trust"],
-            "Trust the Users development certificate with dotnet dev-certs https --trust.", shutdown.Token);
+            "Trust the TravelTracker development certificate with dotnet dev-certs https --trust.", shutdown.Token);
     await RunDotnetAsync(repo, ["build", solution, "--configuration", "Debug"], "TravelTracker build failed.", shutdown.Token);
 
     // the container script is a child that removes its container once its stdin closes, so the database ends with this launch
@@ -170,7 +170,7 @@ try
         var frontend = service == "Frontend";
         var project = frontend ? "TravelTracker.Frontend" : $"TravelTracker.{service}.Api";
         var folder = Path.Combine(repo, "src", project);
-        var origin = service == "Users" ? usersUrl : $"http://localhost:{port}";
+        var origin = $"https://localhost:{port}";
         var start = Dotnet(folder, Path.Combine(folder, "bin", "Debug", "net11.0", project + ".dll"));
         var settings = start.Environment;
         settings["ASPNETCORE_ENVIRONMENT"] = "Development";
@@ -191,12 +191,19 @@ try
 
         switch (service)
         {
+            case "Frontend":
+                foreach (var (backend, backendPort) in services.Where(entry => entry.Name != "Frontend"))
+                    settings[$"Services__{backend}"] = $"https://localhost:{backendPort}";
+                break;
             case "Users":
                 settings["Authentication__Issuer__PrivateKey"] = privateKey;
                 settings["Authentication__Issuer__ServiceLifetimeMinutes"] = "720";
                 settings["UsersAccess__ServiceToken"] = serviceSecret;
                 break;
             case "Trips":
+                foreach (var (backend, backendPort) in services.Where(entry =>
+                    entry.Name is "Accommodations" or "Attractions" or "Transport"))
+                    settings[$"TripReferences__{backend}BaseUrl"] = $"https://localhost:{backendPort}";
                 settings["TripReferences__UsersBaseUrl"] = usersUrl;
                 settings["TripReferences__UsersServiceAccessToken"] = token!;
                 break;

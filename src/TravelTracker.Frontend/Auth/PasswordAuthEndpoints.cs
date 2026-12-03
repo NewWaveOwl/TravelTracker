@@ -28,7 +28,7 @@ public static class PasswordAuthEndpoints
             options.LoginPath = "/auth/login";
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
-            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
             options.SlidingExpiration = false;
             options.Events.OnValidatePrincipal = async context =>
             {
