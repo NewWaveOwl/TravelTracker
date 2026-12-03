@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TravelTracker.Security.Authentication;
 using TravelTracker.Users.Api.Contracts;
 using TravelTracker.Users.Api.Services;
@@ -55,6 +56,7 @@ public sealed class PasswordRecoveryController(ICredentialRepository credentials
      * @return An empty acknowledgment, or a generic failure when a code cannot be used.
      */
     [HttpPost("/api/v1/auth/reset-password")]
+    [EnableRateLimiting(AuthController.CredentialRateLimit)]
     [AllowAnonymous]
     public async Task<IResult> Reset(ResetPasswordRequest request)
     {

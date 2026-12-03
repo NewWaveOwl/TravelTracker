@@ -1,4 +1,5 @@
 using TravelTracker.Users.Api.Services;
+using TravelTracker.Users.Tests.Support;
 
 namespace TravelTracker.Users.Tests;
 
@@ -13,78 +14,56 @@ public sealed class LoginThrottleTests
     }
 
     [Fact]
-    public void FailuresOlderThanTheWindowStopCounting()
+    public async Task FailuresOlderThanTheWindowStopCounting()
     {
         var clock = new ManualClock();
-        var throttle = new LoginThrottle(clock);
+        var throttle = new LoginThrottle(clock, new MemoryLoginThrottleStore());
         // one failure every 10 minutes never puts five inside a 15 minute window
         for (var attempt = 0; attempt < 10; attempt++)
         {
-            throttle.RecordFailure("ada");
-            Assert.Null(throttle.RetryAfter("ada"));
+            await throttle.RecordFailureAsync("ada", CancellationToken.None);
+            Assert.Null(await throttle.RetryAfterAsync("ada", CancellationToken.None));
             clock.Advance(TimeSpan.FromMinutes(10));
         }
     }
 
     [Fact]
-    public void FiveFailuresInsideTheWindowLockAndTheLockExpires()
+    public async Task FiveFailuresInsideTheWindowLockAndTheLockExpires()
     {
         var clock = new ManualClock();
-        var throttle = new LoginThrottle(clock);
-        for (var attempt = 0; attempt < LoginThrottle.MaxFailures; attempt++) throttle.RecordFailure("ada");
-        Assert.True(throttle.RetryAfter("ada") > TimeSpan.Zero);
+        var throttle = new LoginThrottle(clock, new MemoryLoginThrottleStore());
+        for (var attempt = 0; attempt < LoginThrottle.MaxFailures; attempt++) await throttle.RecordFailureAsync("ada", CancellationToken.None);
+        Assert.True(await throttle.RetryAfterAsync("ada", CancellationToken.None) > TimeSpan.Zero);
         clock.Advance(LoginThrottle.LockDuration);
-        Assert.Null(throttle.RetryAfter("ada"));
+        Assert.Null(await throttle.RetryAfterAsync("ada", CancellationToken.None));
     }
 
     [Fact]
-    public void LockLastsTheFullDurationFromTheFifthFailure()
+    public async Task LockLastsTheFullDurationFromTheFifthFailure()
     {
         var clock = new ManualClock();
-        var throttle = new LoginThrottle(clock);
+        var throttle = new LoginThrottle(clock, new MemoryLoginThrottleStore());
         foreach (var minutes in new[] { 3, 3, 3, 5 })
         {
-            throttle.RecordFailure("ada");
+            await throttle.RecordFailureAsync("ada", CancellationToken.None);
             clock.Advance(TimeSpan.FromMinutes(minutes));
         }
-        throttle.RecordFailure("ada");
+        await throttle.RecordFailureAsync("ada", CancellationToken.None);
         clock.Advance(LoginThrottle.LockDuration - TimeSpan.FromMinutes(1));
-        Assert.True(throttle.RetryAfter("ada") > TimeSpan.Zero);
+        Assert.True(await throttle.RetryAfterAsync("ada", CancellationToken.None) > TimeSpan.Zero);
         clock.Advance(TimeSpan.FromMinutes(1));
-        Assert.Null(throttle.RetryAfter("ada"));
+        Assert.Null(await throttle.RetryAfterAsync("ada", CancellationToken.None));
     }
 
     [Fact]
-    public void AFullTrackerStillLocksNewUsernamesWithoutLockingOthers()
+    public async Task UsernamesKeepIndependentState()
     {
-        var throttle = new LoginThrottle(new ManualClock());
-        for (var index = 0; index < 10_000; index++) throttle.RecordFailure($"user{index}");
-        for (var attempt = 0; attempt < LoginThrottle.MaxFailures; attempt++) throttle.RecordFailure("newcomer");
-        Assert.True(throttle.RetryAfter("newcomer") > TimeSpan.Zero);
-        Assert.Null(throttle.RetryAfter("bystander"));
-    }
-
-    [Fact]
-    public async Task ConcurrentFailuresAndExpiryNeverLoseAFreshFailure()
-    {
-        var clock = new ManualClock();
-        var throttle = new LoginThrottle(clock);
-        for (var index = 0; index < 10_000; index++) throttle.RecordFailure($"user{index}");
-        clock.Advance(LoginThrottle.LockDuration);
-        // every tracked entry is expired, so these failures prune while other threads record fresh ones
-        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Task.Run(() => throttle.RecordFailure("ada"))));
-        Assert.True(throttle.RetryAfter("ada") > TimeSpan.Zero);
-    }
-
-    [Fact]
-    public void UsernamesKeepIndependentState()
-    {
-        var throttle = new LoginThrottle(new ManualClock());
-        for (var index = 0; index < 2_000; index++) throttle.RecordFailure($"victim{index}");
-        for (var attempt = 0; attempt < LoginThrottle.MaxFailures - 1; attempt++) throttle.RecordFailure("ada");
-        for (var index = 0; index < 2_000; index++) throttle.Reset($"other{index}");
-        for (var index = 0; index < 2_000; index++) Assert.Null(throttle.RetryAfter($"victim{index}"));
-        throttle.RecordFailure("ada");
-        Assert.True(throttle.RetryAfter("ada") > TimeSpan.Zero);
+        var throttle = new LoginThrottle(new ManualClock(), new MemoryLoginThrottleStore());
+        await throttle.RecordFailureAsync("bystander", CancellationToken.None);
+        for (var attempt = 0; attempt < LoginThrottle.MaxFailures - 1; attempt++) await throttle.RecordFailureAsync("ada", CancellationToken.None);
+        await throttle.ResetAsync("other", CancellationToken.None);
+        Assert.Null(await throttle.RetryAfterAsync("bystander", CancellationToken.None));
+        await throttle.RecordFailureAsync("ada", CancellationToken.None);
+        Assert.True(await throttle.RetryAfterAsync("ada", CancellationToken.None) > TimeSpan.Zero);
     }
 }

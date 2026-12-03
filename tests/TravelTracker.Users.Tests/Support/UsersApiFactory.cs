@@ -106,6 +106,11 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
             }
             services.RemoveAll<ICredentialRepository>();
             services.AddSingleton<ICredentialRepository>(Credentials);
+            if (ProfileDatabaseConnection is null)
+            {
+                services.RemoveAll<ILoginThrottleStore>();
+                services.AddSingleton<ILoginThrottleStore, MemoryLoginThrottleStore>();
+            }
             services.AddHttpClient<VerifiedIdentityClient>().ConfigurePrimaryHttpMessageHandler(() => Identity);
             services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
             {
