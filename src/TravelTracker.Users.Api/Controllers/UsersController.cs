@@ -22,7 +22,7 @@ namespace TravelTracker.Users.Api.Controllers;
  * @param userProfiles Coordinates self-service profile operations.
  * @param bootstrap Verifies and performs first-admin setup.
  * @param credentials Password credential store for the caller's own password change.
- * @param configuration Operator-owned service credential.
+ * @param configuration Selects the identity provider for administrator grants.
  * @param administratorMfa Checks readiness for built-in administrator sign-in.
  * @param throttle Limits current-password confirmation attempts.
  * @param logger Records rejected service calls and role decisions without identities or credentials.
@@ -316,27 +316,4 @@ public sealed class UsersController(IUserRepository repository, ProfileRepositor
         return bootstrap.CreateAsync(User, Request.Headers["X-Bootstrap-Secret"].ToString(), BearerToken(), HttpContext.RequestAborted);
     }
 
-    /**
-     * Supplies live standing only to the separately authenticated Attractions service.
-     * @param request Provider identity already validated by that service.
-     * @return Access status/role; unknown accounts are deactivated and never implicitly provisioned.
-     */
-    [HttpPost("access")]
-    [AllowAnonymous]
-    public async Task<IResult> Access(AccessRequest request)
-    {
-        if (!Request.IsHttps) return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Account lookup requires HTTPS.");
-        var authorization = Request.Headers.Authorization;
-        if (authorization.Count != 1 || !authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ||
-            !SecretVerifier.Matches(configuration["UsersAccess:ServiceToken"], BearerToken()))
-        {
-            logger.LogWarning("Service access lookup rejected: the bearer credential was missing, wrong, or UsersAccess:ServiceToken is not configured or shorter than 32 characters.");
-            return Results.Unauthorized();
-        }
-        if (string.IsNullOrWhiteSpace(request.Issuer) || string.IsNullOrWhiteSpace(request.Subject)) return Results.BadRequest();
-        var account = await repository.FindAsync(request.Issuer, request.Subject, HttpContext.RequestAborted);
-        return Results.Ok(account is null ? new AccessResponse("deactivated", "traveller") : new AccessResponse(
-            account.Status.ToString().ToLowerInvariant(),
-            account.Role == UserRole.User ? "traveller" : "administrator"));
-    }
 }

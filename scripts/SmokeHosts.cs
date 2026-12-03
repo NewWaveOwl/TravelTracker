@@ -21,7 +21,8 @@ var smokePublicKey = smokeKey.ExportSubjectPublicKeyInfoPem();
 
 foreach (var (name, port) in hosts)
 {
-    var dll = Path.Combine("src", $"TravelTracker.{name}.Api", "bin", configuration, "net11.0", $"TravelTracker.{name}.Api.dll");
+    var project = Path.Combine("src", $"TravelTracker.{name}.Api", $"TravelTracker.{name}.Api.csproj");
+    var dll = Path.Combine(Path.GetDirectoryName(project)!, "bin", configuration, "net11.0", $"TravelTracker.{name}.Api.dll");
     var log = Path.Combine(logs, $"{name}.log");
     if (!File.Exists(dll))
     {
@@ -32,7 +33,8 @@ foreach (var (name, port) in hosts)
 
     Console.WriteLine($"INFO starting {name} alone on port {port} (log: {log})");
     var startInfo = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
-    startInfo.ArgumentList.Add(dll);
+    foreach (var argument in new[] { "run", "--project", project, "--configuration", configuration, "--no-build", "--no-launch-profile" })
+        startInfo.ArgumentList.Add(argument);
     var settings = new Dictionary<string, string>
     {
         ["ASPNETCORE_ENVIRONMENT"] = "Testing",

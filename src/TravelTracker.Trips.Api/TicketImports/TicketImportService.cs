@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
-using TravelTracker.Api.References;
-using TravelTracker.Api.Trips;
+using TravelTracker.Trips.Api.References;
+using TravelTracker.Trips.Api.Trips;
 using TravelTracker.Trips.Api.Contracts;
 using TravelTracker.Trips.Domain.Models;
 using TravelTracker.Trips.Domain.TicketImport;

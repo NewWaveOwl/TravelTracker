@@ -112,7 +112,7 @@ internal sealed class ApiFactory : WebApplicationFactory<TravelTracker.Attractio
                 ["ConnectionStrings:Attractions"] = databaseConnection ?? "Host=unused.test;Database=unused",
                 ["Database:ApplyMigrations"] = (databaseConnection is not null).ToString(),
                 ["Database:SeedExamples"] = SeedExamples.ToString(),
-                ["Users:AccessEndpoint"] = "https://users.example.test/api/v1/users/resolve-access",
+                ["Users:InternalBaseUrl"] = "https://users.example.test",
                 ["Users:ServiceAccessToken"] = "test-service-token",
                 ["Authentication:Bearer:Issuer"] = ExpectedIssuer,
                 ["Authentication:Bearer:Audience"] = Audience,

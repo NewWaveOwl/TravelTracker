@@ -2,7 +2,7 @@ using System.Net;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using TravelTracker.Api.Trips;
+using TravelTracker.Trips.Api.Trips;
 using TravelTracker.Trips.Data.Repositories;
 
 namespace TravelTracker.Api.Tests.Support;

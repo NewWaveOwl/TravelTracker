@@ -29,7 +29,7 @@ M2 must work fully without any outside service. M3 extras never block M1 or M2.
 
 ## 2. System overview
 
-Persistence technology decision (repository owner, 2026-10-28): PostgreSQL with EF Core/Npgsql. Independent services own their persistence; Attractions now uses PostgreSQL while the remaining Transport/Route Points host still uses memory. See [Data](data.md) for the selected provider and implementation status.
+Persistence technology decision (repository owner, 2026-10-28): PostgreSQL with EF Core/Npgsql. All six services own their PostgreSQL persistence. See the [deployment diagram and boundary rationale](service-boundaries.md). See [Data](data.md) for the selected provider and implementation status.
 
 The planned backend has six logical services. Each is intended to own its data and communicate through public interfaces. Attractions now has independent Api/Data/Domain projects with PostgreSQL on port 5104; the remaining host serves Transport entries and Route Points on 5105. Collaborators' original models and interface contracts are retained. The table records ownership and planned responsibilities; it does not imply all six services run today.
 

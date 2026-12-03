@@ -2,13 +2,13 @@
 
 PDF ticket extraction (#109) produces an API draft, not a `Trip` or persisted domain aggregate. Missing and uncertain values stay explicit; extraction and finishing review do not change trip legs, catalogue references or revisions. The [ticket-import contract](ticket-import.md) lists the supported fields and temporary original lifecycle.
 
-[TravelTracker.Domain](../src/TravelTracker.Domain) owns the shared business models used by the API and Data projects. Existing names, property types and identifiers are preserved. Trip models live in the independent [TravelTracker.Trips.Domain](../src/TravelTracker.Trips.Domain) project, which has no project or package references, matching the other services' Domain projects.
+Each service owns its business models in its own Domain project. Existing model names, property types and identifiers are preserved. Trip models live in the independent [TravelTracker.Trips.Domain](../src/TravelTracker.Trips.Domain) project, which has no project or package references, matching the other services' Domain projects.
 
-Bearer validation belongs to the API, not Domain. The authenticated identity is the validated `(iss, sub)` pair. The independent Users service now maps that identity to a public UUIDv7 account and enforces live standing; the original shared `User` model has been removed from `TravelTracker.Domain`. See [authentication boundaries](authentication.md) and [Users setup](first-administrator-setup.md).
+Bearer validation belongs to the API, not Domain. The authenticated identity is the validated `(iss, sub)` pair. The independent Users service now maps that identity to a public UUIDv7 account and enforces live standing; account models live in the Users service. See [authentication boundaries](authentication.md) and [Users setup](first-administrator-setup.md).
 
 `TravelTracker.Users.Domain` owns `UserAccount`: public ID, validated issuer/subject, optional username (set at registration and never changed) and an editable address, server-owned `traveller`/`administrator` role, `active`/`banned`/`deactivated` standing, creation time and last profile update time. Ordinary provisioning creates an active traveller with blank profile fields. First-administrator authorization and later role-change authorization are coordinated by the Users API with transactional persistence checks; the domain model does not trust token role claims or profile request fields.
 
-Attractions now owns its model and identity primitives in `TravelTracker.Attractions.Domain`, independently of the remaining shared Domain. Ownership is the validated issuer/subject pair; shared/private visibility is server-enforced. The HTTP DTO omits owner and internal key fields. Invariants validate names, coordinate/rating ranges and nonnegative visit duration without EF or HTTP dependencies. See [the independent service contract](attractions-service.md).
+Attractions now owns its model and identity primitives in `TravelTracker.Attractions.Domain`, within the Attractions service. Ownership is the validated issuer/subject pair; shared/private visibility is server-enforced. The HTTP DTO omits owner and internal key fields. Invariants validate names, coordinate/rating ranges and nonnegative visit duration without EF or HTTP dependencies. See [the independent service contract](attractions-service.md).
 
 `TravelTracker.Accommodations.Domain` owns the independent `Accommodation` model. It carries a public UUIDv7, name, address, decimal latitude/longitude, server-assigned validated issuer/subject owner, and private/shared flag. Pure invariants reject an empty ID, missing owner, blank name, null address and out-of-range coordinates. The legacy shared `Accomodation` model has been removed; the independent service never reused it.
 
@@ -17,17 +17,17 @@ Attractions now owns its model and identity primitives in `TravelTracker.Attract
 | Entity | Existing fields | Owner / integration addition |
 | --- | --- | --- |
 | [Attraction](../src/TravelTracker.Attractions.Domain/Models/Attraction.cs) | AttractionId (`EntityId<Attraction>`), Name, Address, Latitude, Longitude, EstimatedVisitMinutes | Artiom; adds optional Description and Rating |
-| [TransportMode](../src/TravelTracker.Domain/Models/TransportMode.cs) | TransportModeId (`EntityId<TransportMode>`), Code, DisplayName | Artiom; adds optional Description |
+| [TransportMode](../src/TravelTracker.Transport.Domain/Models/TransportMode.cs) | TransportModeId (`EntityId<TransportMode>`), Code, DisplayName | Artiom; adds optional Description |
 
-The shared `User`, `Accomodation`, `UserRole` and `UserStatus` types have been removed from `TravelTracker.Domain`. Account roles and standing now live in `TravelTracker.Users.Domain` (`traveller`/`administrator`, `active`/`banned`/`deactivated`).
+Account roles and standing live in `TravelTracker.Users.Domain` (`traveller`/`administrator`, `active`/`banned`/`deactivated`).
 
 ## Identifiers
 
-[EntityId](../src/TravelTracker.Domain/Types/EntityId.cs) pairs an internal [Id64](../src/TravelTracker.Domain/Types/Id64.cs) database key with a public uuidv7. Id64 is `internal` (visible to Data only), so the Api cannot name or expose it; only the Data layer's `EntityIdGenerator` creates identities. Ids are app-issued and sequential, with no database identity or sequence.
+[EntityId](../src/TravelTracker.Transport.Domain/Types/EntityId.cs) pairs an internal [Id64](../src/TravelTracker.Transport.Domain/Types/Id64.cs) database key with a public uuidv7. Id64 is `internal` (visible to Data only), so the Api cannot name or expose it; only the Data layer's `EntityIdGenerator` creates identities. Ids are app-issued and sequential, with no database identity or sequence.
 
 ## New location model
 
-[RoutePoint](../src/TravelTracker.Domain/Models/RoutePoint.cs) is an immutable shared record: RoutePointId (`EntityId<RoutePoint>`), Type, Name, Address, Latitude, Longitude, SourceId?. Supported types are accommodation, attraction and transport_stop. SourceId is optional unverified metadata. A point has no schedule times.
+[RoutePoint](../src/TravelTracker.Transport.Domain/Models/RoutePoint.cs) is an immutable Transport record: RoutePointId (`EntityId<RoutePoint>`), Type, Name, Address, Latitude, Longitude, SourceId?. Supported types are accommodation, attraction and transport_stop. SourceId is optional unverified metadata. A point has no schedule times.
 
 ## HTTP representations
 
@@ -54,4 +54,4 @@ Legs remain sequenced 1..n, connected by place ID and type, arrive after departi
 
 The [trip-point/transport/route design](trip-points-and-routes.md) distinguishes reusable locations and entries from future scheduled journeys and ordered stop occurrences. Transport and Route Points expose create, detail and collection selection. Attractions also supports PATCH.
 
-Transport owns dedicated service domain models and identity types in `src/TravelTracker.Transport.Domain`; the historical shared RoutePoint is retained for existing Trip snapshots and does not cross the new service HTTP boundary.
+Transport owns dedicated service domain models and identity types in `src/TravelTracker.Transport.Domain`; Trips keeps its own place snapshots and reads Transport through its HTTP contract.

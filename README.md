@@ -13,6 +13,7 @@ credential rotation, and hosting limits.
 | Preview the UI, map, and manual markers | [Run only the frontend](#run-only-the-frontend) |
 | Sign in, search the catalogue, save trips, or open History | [Run the full app](#run-the-full-app) |
 | Use Supabase as the PostgreSQL server | [Supabase as the database](docs/supabase.md) |
+| Build and start a single API | [Independent service deployment](docs/service-boundaries.md#start-one-host) |
 
 Install the **.NET 11 SDK** and Git. Clone the repository, then run commands from its root:
 

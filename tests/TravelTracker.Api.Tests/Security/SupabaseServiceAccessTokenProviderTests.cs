@@ -169,7 +169,7 @@ public sealed class SupabaseServiceAccessTokenProviderTests
         overrides["TripReferences:UsersServiceAccessToken"] = "";
         using var provider = TripFixture.CreateProvider(new StubUpstream(), new LogSink(), overrides: overrides);
 
-        Assert.NotNull(provider.GetRequiredService<TravelTracker.Api.Trips.TripSaveService>());
+        Assert.NotNull(provider.GetRequiredService<TravelTracker.Trips.Api.Trips.TripSaveService>());
         Assert.NotNull(provider.GetRequiredService<IServiceAccessTokenProvider>());
     }
 
