@@ -134,14 +134,10 @@ public static class BearerAuthenticationExtensions
             foreach (var scope in new[] { ScopePolicies.CatalogueRead, ScopePolicies.CatalogueWrite, ScopePolicies.SettingsRead, ScopePolicies.SettingsWrite, ScopePolicies.TripsRead, ScopePolicies.TripsWrite })
                 options.AddPolicy(scope, policy => policy.RequireAuthenticatedUser()
                     .RequireAssertion(context => ScopePolicies.HasScope(context.User, settings.Value.ScopeClaimType, scope)));
-            options.DefaultPolicy = options.GetPolicy(ScopePolicies.CatalogueRead)!;
-            // the fallback guards endpoints that declare no policy. the framework also applies it to requests that match no route;
-            // for those the resource is the HttpContext with no endpoint. they pass through so routing answers 404 instead of 401/403.
-            // matched endpoints keep the scope requirement.
+            options.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAssertion(_ => false).Build();
+            // Let routing return 404 when nothing matched. Every matched route needs an explicit policy or AllowAnonymous.
             options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAssertion(context =>
-                context.Resource is HttpContext { } request && request.GetEndpoint() is null ||
-                context.User.Identity?.IsAuthenticated == true &&
-                ScopePolicies.HasScope(context.User, settings.Value.ScopeClaimType, ScopePolicies.CatalogueRead)).Build();
+                context.Resource is HttpContext request && request.GetEndpoint() is null).Build();
         });
         return services;
     }

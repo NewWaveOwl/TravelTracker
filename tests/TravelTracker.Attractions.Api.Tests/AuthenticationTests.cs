@@ -89,12 +89,12 @@ public sealed class AuthenticationTests
     [InlineData("fallback", null, false, HttpStatusCode.Unauthorized)]
     [InlineData("fallback", null, true, HttpStatusCode.Forbidden)]
     [InlineData("fallback", "catalogue.write", true, HttpStatusCode.Forbidden)]
-    [InlineData("fallback", "catalogue.read", true, HttpStatusCode.OK)]
+    [InlineData("fallback", "catalogue.read", true, HttpStatusCode.Forbidden)]
     [InlineData("default", null, false, HttpStatusCode.Unauthorized)]
     [InlineData("default", null, true, HttpStatusCode.Forbidden)]
     [InlineData("default", "catalogue.write", true, HttpStatusCode.Forbidden)]
-    [InlineData("default", "catalogue.read", true, HttpStatusCode.OK)]
-    public async Task ImplicitPolicy_RequiresReadScope(string policy, string? scopes, bool sendToken, HttpStatusCode status)
+    [InlineData("default", "catalogue.read", true, HttpStatusCode.Forbidden)]
+    public async Task ImplicitPolicy_RejectsEvenCatalogueReaders(string policy, string? scopes, bool sendToken, HttpStatusCode status)
     {
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
@@ -142,13 +142,13 @@ public sealed class AuthenticationTests
     [Theory]
     [InlineData("fallback")]
     [InlineData("default")]
-    public void OpenApi_DescribesImplicitReadPermission(string policy)
+    public void OpenApi_DescribesImplicitDenial(string policy)
     {
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
         var document = factory.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
         var operation = document.Paths[$"/test/identity/{policy}"].Operations![HttpMethod.Get];
-        Assert.Contains("Required permission: catalogue.read.", operation.Description);
+        Assert.Contains("Access denied until an explicit authorization policy is configured.", operation.Description);
         Assert.True(operation.Responses!.ContainsKey("401"));
         Assert.True(operation.Responses.ContainsKey("403"));
     }

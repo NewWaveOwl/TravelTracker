@@ -89,12 +89,12 @@ public sealed class AuthenticationTests
     [InlineData("fallback", "missing-token", 401)]
     [InlineData("fallback", null, 403)]
     [InlineData("fallback", "catalogue.write", 403)]
-    [InlineData("fallback", "catalogue.read", 200)]
+    [InlineData("fallback", "catalogue.read", 403)]
     [InlineData("default", "missing-token", 401)]
     [InlineData("default", null, 403)]
     [InlineData("default", "catalogue.write", 403)]
-    [InlineData("default", "catalogue.read", 200)]
-    public async Task ImplicitPolicy_RequiresReadScope(string policy, string? scopes, int status)
+    [InlineData("default", "catalogue.read", 403)]
+    public async Task ImplicitPolicy_RejectsEvenCatalogueReaders(string policy, string? scopes, int status)
     {
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
@@ -142,13 +142,13 @@ public sealed class AuthenticationTests
     [Theory]
     [InlineData("fallback")]
     [InlineData("default")]
-    public void OpenApi_DescribesImplicitReadPermission(string policy)
+    public void OpenApi_DescribesImplicitDenial(string policy)
     {
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
         var document = factory.Services.GetRequiredService<ISwaggerProvider>().GetSwagger("v1");
         var operation = document.Paths[$"/test/identity/{policy}"].Operations![HttpMethod.Get];
-        Assert.Contains("Required permission: catalogue.read.", operation.Description);
+        Assert.Contains("Access denied until an explicit authorization policy is configured.", operation.Description);
         Assert.True(operation.Responses!.ContainsKey("401"));
         Assert.True(operation.Responses.ContainsKey("403"));
     }

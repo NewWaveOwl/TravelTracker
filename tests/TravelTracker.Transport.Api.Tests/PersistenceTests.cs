@@ -37,7 +37,7 @@ public sealed class PersistenceTests
         await using var database = Context(store.ConnectionString);
         await database.Database.MigrateAsync("20261104184119_InitialTransport");
         var legacyId = Guid.NewGuid();
-        await database.Database.ExecuteSqlInterpolatedAsync($"""
+        await database.Database.ExecuteSqlAsync($"""
             INSERT INTO "RoutePoints" ("Id", "PublicId", "Type", "Name", "Address", "Latitude", "Longitude")
             VALUES (17, {legacyId}, 'transport_stop', 'Legacy station', '', 45, -73)
             """);
