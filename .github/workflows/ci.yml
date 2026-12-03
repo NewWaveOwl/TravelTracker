@@ -49,6 +49,8 @@ jobs:
             10.0.x
             11.0.x
       - name: Publish Aspire Azure templates
+        env:
+          RestoreLockedMode: "true"
         run: |
           dotnet tool install Aspire.Cli --version 17.0.0 --tool-path "$RUNNER_TEMP/aspire-cli"
           "$RUNNER_TEMP/aspire-cli/aspire" publish --apphost src/TravelTracker.AppHost/TravelTracker.AppHost.csproj --non-interactive -o "$RUNNER_TEMP/azure-templates"
@@ -58,8 +60,10 @@ jobs:
           az bicep install --only-show-errors
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/TestAspireCloud.ps1 -TemplateDirectory "$env:RUNNER_TEMP/azure-templates"
-      - name: Verify Azure session and deployment state guards
-        run: dotnet run --file scripts/TestAzureDeployment.cs
+      - name: Verify Azure session, deployment mode, and migration inventory
+        run: |
+          dotnet run --file scripts/TestAzureDeployment.cs
+          dotnet run --file deploy/azure/DeployDemo.cs -- --help
 
   test:
     runs-on: ubuntu-latest
@@ -106,7 +110,9 @@ jobs:
             git ls-files --error-unmatch "$(dirname "$project")/packages.lock.json" >/dev/null
           done < <(git ls-files -z -- '*.csproj')
       - name: Restore locked packages and audit direct and transitive dependencies
-        run: dotnet restore TravelTracker.Tests.slnx --locked-mode -p:Configuration=Release -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low
+        run: |
+          dotnet restore TravelTracker.slnx --locked-mode -p:Configuration=Release -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low
+          dotnet restore TravelTracker.Tests.slnx --locked-mode -p:Configuration=Release -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low
       - name: Build and validate the CycloneDX dependency inventory
         run: |
           dotnet tool install CycloneDX --version 6.3.2 --tool-path "$RUNNER_TEMP/cyclonedx" --configfile NuGet.Config

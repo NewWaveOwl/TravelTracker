@@ -2,6 +2,8 @@
 #:property PublishAot=false
 #:include ServiceSession.cs
 #:include AspireDeployment.cs
+#:include AzureDeploymentMode.cs
+#:include ReleaseMigrations.cs
 #:package Npgsql@11.0.0
 
 using System.Data.Common;
@@ -17,7 +19,7 @@ using System.Text.RegularExpressions;
 // run from the repository root in your own terminal. passwords are prompted privately and are never arguments.
 // infrastructure must already have been provisioned from subscription.bicep.
 
-const string usage = "dotnet run --file deploy/azure/DeployDemo.cs -- --routing-url <https-url> [--resource-group <name>] [--prefix <name>] [--subscription <name>] [--image-tag <tag> | --refresh-only] [--api-min-replicas 0|1] [--apply-migrations] [--aspire-deploy | --aspire-check]";
+const string usage = "dotnet run --file deploy/azure/DeployDemo.cs -- --routing-url <https-url> [--resource-group <name>] [--prefix <name>] [--subscription <name>] [--image-tag <tag> [--rollback] | --refresh-only] [--api-min-replicas 0|1] [--apply-migrations] [--aspire-deploy | --aspire-check]";
 string[] services = ["Users", "Attractions", "Transport", "Accommodations", "Settings", "Trips", "Frontend"];
 
 if (args is ["--help"])
@@ -28,7 +30,7 @@ if (args is ["--help"])
 
 // argument handling: every option at most once, values never start with "--"
 string[] valueOptions = ["--resource-group", "--prefix", "--subscription", "--routing-url", "--image-tag", "--api-min-replicas"];
-string[] switchOptions = ["--refresh-only", "--apply-migrations", "--aspire-deploy", "--aspire-check"];
+string[] switchOptions = ["--refresh-only", "--rollback", "--apply-migrations", "--aspire-deploy", "--aspire-check"];
 var values = new Dictionary<string, string>();
 var switches = new HashSet<string>();
 for (var index = 0; index < args.Length; index++)
@@ -47,10 +49,13 @@ var prefix = values.GetValueOrDefault("--prefix", "traveltracker");
 var subscription = values.GetValueOrDefault("--subscription", "Azure for Students");
 var imageTagArgument = values.GetValueOrDefault("--image-tag");
 var refreshOnly = switches.Contains("--refresh-only");
+var rollback = switches.Contains("--rollback");
 var applyMigrations = switches.Contains("--apply-migrations");
 var apiMinReplicas = values.GetValueOrDefault("--api-min-replicas", "1");
 if (!values.TryGetValue("--routing-url", out var routingUrlArgument)
     || apiMinReplicas is not ("0" or "1")
+    || rollback && (imageTagArgument is null || applyMigrations)
+    || refreshOnly && (imageTagArgument is not null || applyMigrations || values.ContainsKey("--api-min-replicas"))
     || imageTagArgument is not null && !Regex.IsMatch(imageTagArgument, @"^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}\z"))
 {
     Console.Error.WriteLine(usage);
@@ -78,21 +83,6 @@ try
         throw new InvalidOperationException("Run this script from the repository root.");
 
     var statePath = Path.GetFullPath(Environment.GetEnvironmentVariable("TRAVELTRACKER_DEPLOY_STATE") ?? Path.Combine(repo, ".artifacts/azure/demo-state.json"));
-    string? restoredImageTag = null;
-    if (refreshOnly)
-    {
-        if (imageTagArgument is not null)
-            throw new InvalidOperationException("Use either --refresh-only or --image-tag, not both.");
-        if (!File.Exists(statePath))
-            throw new InvalidOperationException($"No saved deployment state at {statePath}; deploy once without --refresh-only first.");
-        using var stateDocument = JsonDocument.Parse(File.ReadAllText(statePath));
-        if (stateDocument.RootElement.TryGetProperty("deploymentMode", out var mode) && mode.GetString() == "aspire")
-            throw new InvalidOperationException("This environment is managed by Aspire; rotate credentials with --aspire-deploy, or pass an explicit --image-tag to roll back.");
-        if (!stateDocument.RootElement.TryGetProperty("imageTag", out var savedTag) || savedTag.GetString() is not { Length: > 0 } parsedTag)
-            throw new InvalidOperationException("Saved deployment state has no imageTag.");
-        restoredImageTag = parsedTag;
-    }
-
     var azure = FindAzure() ?? throw new InvalidOperationException("Install Azure CLI and sign in first.");
     InvokeAzure(["account", "set", "--subscription", subscription]);
     using var infrastructureDocument = JsonDocument.Parse(InvokeAzure(["deployment", "group", "show", "--resource-group", resourceGroup, "--name", "traveltracker-infrastructure", "--query", "properties.outputs", "--output", "json"]));
@@ -107,7 +97,13 @@ try
     var environmentName = Output("environmentName");
     var pullIdentityName = Output("pullIdentityName");
     var subscriptionId = InvokeAzure(["account", "show", "--query", "id", "--output", "tsv"]).Trim();
-    var resourceGroupLocation = InvokeAzure(["group", "show", "--name", resourceGroup, "--query", "location", "--output", "tsv"]).Trim();
+    var groupId = $"/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}";
+    var appsUri = $"https://management.azure.com{groupId}/providers/Microsoft.App/containerApps";
+    var legacyImages = services.ToDictionary(service => $"{prefix}-{service.ToLowerInvariant()}",
+        service => $"{server}/traveltracker-{service.ToLowerInvariant()}:", StringComparer.Ordinal);
+    var group = ReadGroup();
+    if (!useAspire && !rollback)
+        RequireLegacyDeployment(group.Mode);
     var environmentUrl = $"https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.App/managedEnvironments/{environmentName}?api-version=2026-07-01";
     using var environmentDocument = JsonDocument.Parse(InvokeAzure(["rest", "--method", "get", "--url", environmentUrl, "--query", "{mode:properties.environmentMode,state:properties.provisioningState}", "--output", "json"]));
     if (environmentDocument.RootElement.GetProperty("mode").GetString() != "WorkloadProfiles")
@@ -118,8 +114,8 @@ try
     if (useAspire)
     {
         var checkOnly = switches.Contains("--aspire-check");
-        var exitCode = await AspireDeployment.RunAsync(config, subscriptionId, resourceGroup, resourceGroupLocation, registry, routingUrl,
-            services.Where(service => service != "Frontend"), ReadSecret, checkOnly);
+        var exitCode = await AspireDeployment.RunAsync(config, subscriptionId, resourceGroup, group.Location, registry, routingUrl,
+            services.Where(service => service != "Frontend"), ReadSecret, checkOnly, () => SetAzureMode("aspire"));
         if (exitCode == 0 && !checkOnly)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
@@ -128,20 +124,15 @@ try
         return exitCode;
     }
 
-    string imageTag;
-    if (refreshOnly)
-    {
-        imageTag = restoredImageTag!;
-        Console.WriteLine($"Refreshing credentials for saved image tag {imageTag}.");
-    }
-    else if (imageTagArgument is not null)
+    string? imageTag = null;
+    if (imageTagArgument is not null)
     {
         imageTag = imageTagArgument;
         foreach (var service in services)
             InvokeAzure(["acr", "repository", "show", "--name", registry, "--image", $"traveltracker-{service.ToLowerInvariant()}:{imageTag}", "--query", "digest", "--output", "none"]);
         Console.WriteLine($"Reusing existing image tag {imageTag}.");
     }
-    else
+    else if (!refreshOnly)
     {
         imageTag = DateTime.UtcNow.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture);
         Console.WriteLine($"Publishing images with tag {imageTag}.");
@@ -187,26 +178,7 @@ try
         };
         connections[service] = connection.ConnectionString;
     }
-    var parameters = new Dictionary<string, object>
-    {
-        ["prefix"] = prefix,
-        ["registryName"] = registry,
-        ["environmentName"] = environmentName,
-        ["pullIdentityName"] = pullIdentityName,
-        ["imageTag"] = imageTag,
-        ["supabaseUrl"] = config.SupabaseUrl.TrimEnd('/'),
-        ["publishableKey"] = config.PublishableKey,
-        ["databaseConnections"] = connections,
-        ["databaseCertificate"] = File.ReadAllText(config.RootCertificate),
-        ["serviceAccessToken"] = serviceSession.Token,
-        ["serviceEmail"] = config.ServiceEmail,
-        ["servicePassword"] = serviceSession.Password,
-        ["serviceSubject"] = serviceSession.Subject,
-        ["routingUrl"] = routingUrl.AbsoluteUri.TrimEnd('/'),
-        ["applyMigrations"] = applyMigrations,
-        ["apiMinReplicas"] = int.Parse(apiMinReplicas)
-    };
-
+    var certificate = File.ReadAllText(config.RootCertificate);
     // a private ephemeral parameter file avoids secrets in shell arguments and source control.
     privateDirectory = Path.Combine(repo, ".artifacts/azure", "private-" + Guid.NewGuid().ToString("N"));
     if (OperatingSystem.IsWindows())
@@ -219,31 +191,142 @@ try
     }
     else
         Directory.CreateDirectory(privateDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    if (refreshOnly)
+    {
+        // Update only app-scoped secrets. A cutover starting after the check still cannot have its images replaced here.
+        var credentials = services.ToDictionary(service => service, service =>
+        {
+            var secrets = new Dictionary<string, string> { ["publishable-key"] = config.PublishableKey };
+            if (service != "Frontend")
+            {
+                secrets.Add("database", connections[service]);
+                secrets.Add("database-certificate", certificate);
+            }
+            if (service is not ("Frontend" or "Users"))
+            {
+                secrets.Add("users-token", serviceSession.Token);
+                secrets.Add("service-password", serviceSession.Password);
+            }
+            return secrets;
+        });
+        var revisions = RequireLegacyDeployment(ReadGroup().Mode, credentials, serviceSession.Subject);
+        var patchPath = Path.Combine(privateDirectory, "secrets.json");
+        foreach (var service in services)
+        {
+            var app = $"{prefix}-{service.ToLowerInvariant()}";
+            var appId = $"{groupId}/providers/Microsoft.App/containerApps/{app}";
+            var secrets = credentials[service].Select(entry => new { name = entry.Key, value = entry.Value });
+            File.WriteAllText(patchPath, JsonSerializer.Serialize(new { location = group.Location, properties = new { configuration = new { secrets } } }));
+            InvokeAzure(["resource", "patch", "--ids", appId, "--api-version", AzureDeploymentMode.ApiVersion,
+                "--is-full-object", "--properties", $"@{patchPath}", "--output", "none"], suppressErrorDetails: true);
+            InvokeAzure(["containerapp", "revision", "restart", "--resource-group", resourceGroup, "--name", app,
+                "--revision", revisions[app], "--output", "none"]);
+        }
+        Console.WriteLine("Refreshed Azure Container Apps credentials and restarted existing legacy revisions.");
+        return 0;
+    }
+
+    var parameters = new Dictionary<string, object>
+    {
+        ["prefix"] = prefix,
+        ["registryName"] = registry,
+        ["environmentName"] = environmentName,
+        ["pullIdentityName"] = pullIdentityName,
+        ["imageTag"] = imageTag!,
+        ["supabaseUrl"] = config.SupabaseUrl.TrimEnd('/'),
+        ["publishableKey"] = config.PublishableKey,
+        ["databaseConnections"] = connections,
+        ["databaseCertificate"] = certificate,
+        ["serviceAccessToken"] = serviceSession.Token,
+        ["serviceEmail"] = config.ServiceEmail,
+        ["servicePassword"] = serviceSession.Password,
+        ["serviceSubject"] = serviceSession.Subject,
+        ["routingUrl"] = routingUrl.AbsoluteUri.TrimEnd('/'),
+        ["applyMigrations"] = applyMigrations,
+        ["apiMinReplicas"] = int.Parse(apiMinReplicas)
+    };
+
     var parameterPath = Path.Combine(privateDirectory, "parameters.json");
     var wrapped = parameters.ToDictionary(entry => entry.Key, entry => new { value = entry.Value });
     File.WriteAllText(parameterPath, JsonSerializer.Serialize(new { parameters = wrapped }));
+    if (!rollback)
+        RequireLegacyDeployment(ReadGroup().Mode);
     InvokeAzure(["deployment", "group", "create", "--resource-group", resourceGroup, "--name", "traveltracker-apps", "--template-file", "deploy/azure/apps.bicep", "--parameters", $"@{parameterPath}", "--output", "none"]);
+    if (rollback)
+        SetAzureMode("legacy");
+    Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
     File.WriteAllText(statePath, JsonSerializer.Serialize(new { imageTag, tokenExpires = serviceSession.Expires.ToString("O") }));
     var website = InvokeAzure(["deployment", "group", "show", "--resource-group", resourceGroup, "--name", "traveltracker-apps", "--query", "properties.outputs.websiteUrl.value", "--output", "tsv"]).Trim();
     Console.WriteLine($"Website: {website}");
     Console.WriteLine("Backend services are configured to auto-refresh their Supabase service token automatically.");
     return 0;
 
+    (string Location, string? Mode) ReadGroup()
+    {
+        using var document = JsonDocument.Parse(InvokeAzure(["group", "show", "--name", resourceGroup,
+            "--query", "{location:location,tags:tags}", "--output", "json"]));
+        var root = document.RootElement;
+        var tags = root.GetProperty("tags");
+        var mode = tags.ValueKind == JsonValueKind.Object
+            ? tags.EnumerateObject().FirstOrDefault(tag => string.Equals(tag.Name, AzureDeploymentMode.Tag, StringComparison.OrdinalIgnoreCase))
+            : default;
+        return (root.GetProperty("location").GetString()!,
+            mode.Value.ValueKind == JsonValueKind.Undefined ? null : mode.Value.GetString());
+    }
+
+    string AppApi(string url) => $"{url}?api-version={AzureDeploymentMode.ApiVersion}";
+
+    Dictionary<string, string> RequireLegacyDeployment(string? mode,
+        IReadOnlyDictionary<string, Dictionary<string, string>>? credentials = null, string? subject = null)
+    {
+        const string managed = "Azure is Aspire-managed or mid-cutover. Use --aspire-deploy to rotate credentials, or --rollback with an explicit --image-tag to restore legacy images.";
+        if (!AzureDeploymentMode.AllowsLegacyDeployment(mode))
+            throw new InvalidOperationException(managed);
+        using var inventory = JsonDocument.Parse(InvokeAzure(["rest", "--method", "get", "--url", AppApi(appsUri),
+            "--query", AzureDeploymentMode.InventoryQuery, "--output", "json"]));
+        var revisions = AzureDeploymentMode.ReadLegacyRevisions(inventory.RootElement, legacyImages)
+            ?? throw new InvalidOperationException(managed);
+        if (refreshOnly && revisions.Count == 0)
+            throw new InvalidOperationException("Azure has no legacy deployment to refresh.");
+        if (credentials is not null)
+        {
+            var apps = inventory.RootElement.GetProperty("apps").EnumerateArray()
+                .ToDictionary(app => app.GetProperty("name").GetString()!);
+            foreach (var service in services)
+            {
+                if (!AzureDeploymentMode.MatchesRefreshConfiguration(apps[$"{prefix}-{service.ToLowerInvariant()}"], service,
+                    config.SupabaseUrl.TrimEnd('/'), config.ServiceEmail, subject!, credentials[service].Keys))
+                    throw new InvalidOperationException($"The live {service} provider, service identity or secret names differ from this refresh. Verify the launcher settings and use the matching credentials.");
+            }
+        }
+        return revisions;
+    }
+
+    void SetAzureMode(string mode) =>
+        InvokeAzure(["tag", "update", "--resource-id", groupId, "--operation", "merge",
+            "--tags", $"{AzureDeploymentMode.Tag}={mode}", "--output", "none"]);
+
     string Output(string name) => infrastructure.GetProperty(name).GetProperty("value").GetString() ?? throw new InvalidOperationException($"Infrastructure output {name} is empty.");
 
     /**
      * Runs az from the repository root and returns its standard output; errors from az pass through to the terminal.
      * @param azureArguments Arguments, never containing secrets.
+     * @param suppressErrorDetails Discards CLI errors for requests that contain secret values.
      * @return Standard output.
      */
-    string InvokeAzure(string[] azureArguments)
+    string InvokeAzure(string[] azureArguments, bool suppressErrorDetails = false)
     {
-        var start = new ProcessStartInfo(azure) { RedirectStandardOutput = true, WorkingDirectory = repo };
+        var start = new ProcessStartInfo(azure)
+        {
+            RedirectStandardOutput = true, RedirectStandardError = suppressErrorDetails, WorkingDirectory = repo
+        };
         foreach (var argument in azureArguments.Append("--only-show-errors"))
             start.ArgumentList.Add(argument);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start Azure CLI.");
+        var discardedErrors = suppressErrorDetails ? process.StandardError.ReadToEndAsync() : null;
         var output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
+        discardedErrors?.GetAwaiter().GetResult();
         if (process.ExitCode != 0)
             throw new InvalidOperationException("Azure operation failed. Stop and inspect the resource deployment status.");
         return output;

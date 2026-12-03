@@ -62,7 +62,8 @@ function Submit-AuthForm($action) {
     $content = [Net.Http.FormUrlEncodedContent]::new($fields)
     $result = Send-Checked 'frontend' "/auth/$action" 'POST' 302 $content
     try {
-        if ($result.Headers.Location.OriginalString -ne '/account') { throw "Frontend $action did not reach the account page." }
+        $expected = if ($action -eq 'register') { '/sign-in?message=registration' } else { '/account' }
+        if ($result.Headers.Location.OriginalString -ne $expected) { throw "Frontend $action did not redirect to $expected." }
     } finally { $result.Dispose() }
 }
 
@@ -98,6 +99,7 @@ $client = [Net.Http.HttpClient]::new($handler)
 try {
     (Send-Checked 'trips' '/api/v1/trips' 'GET' 401).Dispose()
     Submit-AuthForm 'register'
+    Submit-AuthForm 'login'
     $token = (Send-Json 'users' '/api/v1/auth/login' @{ username = $username; password = $password } $null 200).accessToken
     $placeName = "Aspire attraction $fixture"
     $place = Send-Json 'attractions' '/api/v1/attractions' @{

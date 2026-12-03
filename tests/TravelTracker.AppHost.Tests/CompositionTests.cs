@@ -70,10 +70,12 @@ public sealed class CompositionTests
         Assert.AreEqual(HttpStatusCode.Unauthorized, anonymous.StatusCode);
 
         var username = $"test_{Guid.NewGuid():N}"[..28];
-        using var registration = await users.PostAsJsonAsync("/api/v1/auth/register",
-            new { username, password = Guid.NewGuid().ToString("N") }, deadline.Token);
-        registration.EnsureSuccessStatusCode();
-        var session = await registration.Content.ReadFromJsonAsync<JsonElement>(deadline.Token);
+        var credentials = new { username, password = Guid.NewGuid().ToString("N") };
+        using var registration = await users.PostAsJsonAsync("/api/v1/auth/register", credentials, deadline.Token);
+        Assert.AreEqual(HttpStatusCode.NoContent, registration.StatusCode);
+        using var login = await users.PostAsJsonAsync("/api/v1/auth/login", credentials, deadline.Token);
+        Assert.AreEqual(HttpStatusCode.OK, login.StatusCode);
+        var session = await login.Content.ReadFromJsonAsync<JsonElement>(deadline.Token);
         trips.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.GetProperty("accessToken").GetString());
         var history = await trips.GetFromJsonAsync<JsonElement[]>("/api/v1/trips", deadline.Token);
         Assert.IsNotNull(history);

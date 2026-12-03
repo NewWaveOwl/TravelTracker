@@ -6,7 +6,7 @@ internal static class AspireDeployment
 {
     /** Checks all schemas and the dedicated service identity before handing credentials to the Aspire child process. */
     public static async Task<int> RunAsync(LaunchConfig config, string subscription, string group, string location, string registry,
-        Uri routing, IEnumerable<string> services, Func<string, string> readSecret, bool checkOnly)
+        Uri routing, IEnumerable<string> services, Func<string, string> readSecret, bool checkOnly, Action markAzureCutover)
     {
         var deploy = new ProcessStartInfo("aspire") { UseShellExecute = false };
         foreach (var argument in new[] { "deploy", "--environment", "Production", "--non-interactive" })
@@ -45,6 +45,7 @@ internal static class AspireDeployment
         variables["Parameters__credential-version"] = Guid.NewGuid().ToString("N");
         Console.WriteLine("Six database migration histories and the dedicated service identity verified.");
         if (checkOnly) return 0;
+        markAzureCutover();
         using var process = Process.Start(deploy) ?? throw new InvalidOperationException("Could not start the Aspire CLI.");
         await process.WaitForExitAsync();
         return process.ExitCode;
@@ -53,8 +54,7 @@ internal static class AspireDeployment
     private static async Task VerifyMigrationsAsync(string service, string connectionString)
     {
         var directory = Path.Combine("src", $"TravelTracker.{service}.Data", "Migrations");
-        var expected = Directory.EnumerateFiles(directory, "*.Designer.cs")
-            .Select(path => Path.GetFileName(path).Replace(".Designer.cs", "", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
+        var expected = ReleaseMigrations.Read(directory);
         if (expected.Count == 0) throw new InvalidOperationException($"Missing {service} migration definitions.");
         var applied = new HashSet<string>(StringComparer.Ordinal);
         try

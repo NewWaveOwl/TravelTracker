@@ -57,7 +57,7 @@ Each container uses 0.25 CPU and 0.5 GiB, with **at most one replica** and singl
 revision mode. The six APIs keep one replica warm by default; the frontend may
 scale to zero and has sticky sessions. Keeping APIs warm consumes additional
 Azure allowance/credit even between demonstrations. Use `-ApiMinReplicas 0` on
-deployment or refresh to restore API scale-to-zero when accepting cold starts.
+deployment to restore API scale-to-zero when accepting cold starts.
 The environment must explicitly use `environmentMode: WorkloadProfiles`
 (Standard Container Apps). Express does not support the certificate secret
 volumes and frontend sticky sessions used here. This environment mode is separate
@@ -140,23 +140,22 @@ The five dependent backend APIs receive `Supabase__ServiceEmail` and the secret
 `Supabase__ServicePassword` (`service-password` secret) alongside the initial
 `users-token` so `SupabaseServiceAccessTokenProvider` caches and automatically
 refreshes their `users.access` bearer token five minutes before expiry. For the
-legacy Bicep deployment (before cutting over to `--aspire-deploy`), rotate
-credentials or replica settings without rebuilding images via:
+legacy Bicep deployment, rotate credentials using the existing routing URL and the command below.
 
 ```powershell
 dotnet run --file deploy/azure/DeployDemo.cs -- --refresh-only `
   --routing-url 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS'
 ```
 
-After cutting over to `--aspire-deploy`, `demo-state.json` records the Aspire
-deployment mode and `--refresh-only` refuses to overwrite it; use
-`--aspire-deploy` to rotate credentials instead, or pass an explicit
-`--image-tag` if intentionally rolling back to a legacy Bicep image.
-
-This retains the saved image tag, prompts again for credentials, and updates a
-non-secret credential version in the five dependent API templates so they start
-new revisions with the new secrets. Changing a Container Apps secret alone does
-not update a running process. Expired or revoked service credentials still cause
+The helper checks the Azure resource group's deployment marker and all seven
+live app templates before prompting for credentials. Aspire sets the marker
+before it starts changing apps, so an interrupted rollout still blocks legacy
+refresh. The app check also detects an Aspire or mixed rollout without the
+marker. Refresh updates app secrets for the configured provider and service
+account and restarts the current revisions. It leaves images, routing, and
+replica settings untouched. Frontend users sign in again after the restart.
+Use --aspire-deploy for credential rotation during
+or after the Aspire cutover. Expired or revoked service credentials still cause
 protected operations to fail closed; do not extend JWT lifetimes or bypass Users
 checks to conceal credential failures.
 
@@ -192,11 +191,18 @@ enables ASP.NET Core forwarded-header handling so secure cookies and redirects
 observe Azure's original HTTPS scheme. Do not expose raw container ports through
 another route or reuse this proxy trust setting outside the controlled ingress.
 
-Rollback is an incremental deployment of the same application template with the
-previous known-good image tag and valid current secrets. It can interrupt local
-sessions. Database migrations are disabled by default; a code rollback is not a
-database rollback. Retain the local non-secret image-tag/expiry state in
-`.artifacts/azure/demo-state.json` for token refresh.
+To restore the seven legacy applications after an Aspire rollout, supply a
+known-good image tag and current credentials explicitly.
+
+```powershell
+dotnet run --file deploy/azure/DeployDemo.cs -- --rollback --image-tag 'EXISTING-TIMESTAMP-TAG' `
+  --routing-url 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS'
+```
+
+Rollback leaves database migrations disabled and may interrupt user sessions.
+After the application deployment succeeds, the helper sets the Azure mode to
+legacy. The live revision check must also pass before routine legacy refresh
+can resume. The local non-secret deployment file is an audit record.
 
 ## Evidence and remaining checks
 
@@ -219,8 +225,7 @@ dotnet run --file deploy/azure/DeployDemo.cs -- `
   --routing-url 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS' --image-tag 'EXISTING-TIMESTAMP-TAG'
 ```
 
-`--image-tag` checks every image exists before asking for credentials. Do not use
-`--refresh-only` until there is a successful deployment and local state file.
+`--image-tag` checks every image exists before asking for credentials. Credential refresh requires all seven Azure applications to have ready legacy revisions.
 Neither certificate verification nor session affinity is removed as a workaround.
 See [environment modes](https://learn.microsoft.com/en-us/azure/templates/microsoft.app/2026-07-01/managedenvironments)
 and [Express limitations](https://learn.microsoft.com/en-us/azure/container-apps/express-overview).

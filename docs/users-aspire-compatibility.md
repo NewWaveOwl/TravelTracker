@@ -133,3 +133,29 @@ present. Roll the application back by restoring the prior image or revision
 and leave the additive columns in place. Removing the columns could discard
 new credentials. Retiring the two legacy email columns requires a separate
 data-retention decision after the old release's rollback window closes.
+
+
+## Milestone 4 security migrations in the combined release
+
+After running the compatibility preparation for `PasswordCredentials`, prepare
+the three additive Users security migrations. Generate the idempotent SQL from
+the combined release with the repository's EF Core version.
+
+```powershell
+dotnet ef migrations script 20261122215928_ProfilePicture 20261203172752_AdministratorOtpReplayGuard `
+  --idempotent --project src/TravelTracker.Users.Data --startup-project src/TravelTracker.Users.Data `
+  --output .artifacts/users-security-migrations.sql
+```
+
+This range creates the shared login-throttle table and its expiry index, then
+adds the nullable recovery-code digest and administrator OTP replay columns.
+Review the SQL and apply it on a restored copy with the legacy columns intact.
+Rehearse both application revisions against that copy before applying the
+reviewed script as the database owner during cutover. Apply the original
+compatibility script first. Its history guard expects the pre-security
+baseline. Keep `UsernameAsLogin` pending throughout the rollback window.
+
+`--aspire-check` inventories the EF migration attributes, including the
+hand-written shared login-throttle migration. It requires the three security
+migration records alongside the compatibility schema. The release and rollback
+rehearsal above predates these three migrations.

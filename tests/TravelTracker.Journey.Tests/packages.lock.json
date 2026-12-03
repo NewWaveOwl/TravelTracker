@@ -185,6 +185,11 @@
           "Microsoft.Extensions.Options.ConfigurationExtensions": "11.0.0"
         }
       },
+      "Microsoft.Extensions.Features": {
+        "type": "Transitive",
+        "resolved": "10.0.12",
+        "contentHash": "GaHsj8gISJ4BtRI4iK4meCil+LAYmv3NWuPKg6d29sw9cNsEN+1N8UMQXA/JhUXdrGTy16+B+YtjY3bco/8jMA=="
+      },
       "Microsoft.Extensions.FileProviders.Physical": {
         "type": "Transitive",
         "resolved": "11.0.0",
@@ -219,6 +224,15 @@
           "Microsoft.Extensions.Logging.Debug": "11.0.0",
           "Microsoft.Extensions.Logging.EventLog": "11.0.0",
           "Microsoft.Extensions.Logging.EventSource": "11.0.0"
+        }
+      },
+      "Microsoft.Extensions.Http": {
+        "type": "Transitive",
+        "resolved": "10.0.12",
+        "contentHash": "x/fnoUGgmIUjSgLR1p6Mpi/vXc1Xe0xDPJnggPp23I6vwM/kY4nxyOjo8i6G5KPVw+esJM+rJsqnHbdjasvCBw==",
+        "dependencies": {
+          "Microsoft.Extensions.Diagnostics": "10.0.12",
+          "Microsoft.Extensions.Logging": "10.0.12"
         }
       },
       "Microsoft.Extensions.Logging": {
@@ -281,6 +295,24 @@
         "contentHash": "s4JrxDPwxk8pE6LFVj+M5TrDHxOVIoCnQBy5lexs5uAYeggPYwAc/pSDNgVuZN14pCmZGCInygI/2ylCdLYShw==",
         "dependencies": {
           "Microsoft.Extensions.Configuration.Binder": "11.0.0"
+        }
+      },
+      "Microsoft.Extensions.ServiceDiscovery": {
+        "type": "Transitive",
+        "resolved": "10.10.0",
+        "contentHash": "YdTl+XNxLiy8OYCFsYuSKkTGE9VyBaJlL+hlN+g9fSLwn77z37mkkdsjMnw3JhUZLd5nHotl9yQMI4s57FX1Dw==",
+        "dependencies": {
+          "Microsoft.Extensions.Http": "10.0.12",
+          "Microsoft.Extensions.ServiceDiscovery.Abstractions": "10.10.0"
+        }
+      },
+      "Microsoft.Extensions.ServiceDiscovery.Abstractions": {
+        "type": "Transitive",
+        "resolved": "10.10.0",
+        "contentHash": "4zhzINrA/ChIzU47J5EaJdVenCJvSXpcNPo7arvTXy8VrUijkjWqOksBSdoxTmlpSo1XBK/H4pKoNbNdLL4n1w==",
+        "dependencies": {
+          "Microsoft.Extensions.Configuration.Binder": "10.0.12",
+          "Microsoft.Extensions.Features": "10.0.12"
         }
       },
       "Microsoft.IdentityModel.Abstractions": {
@@ -356,6 +388,70 @@
           "Microsoft.EntityFrameworkCore": "[11.0.0, 12.0.0)",
           "Microsoft.EntityFrameworkCore.Relational": "[11.0.0, 12.0.0)",
           "Npgsql": "11.0.0"
+        }
+      },
+      "OpenTelemetry": {
+        "type": "Transitive",
+        "resolved": "1.18.0",
+        "contentHash": "13AKxycK+olOLe061MjliPTNBR/DUkjyRr0b9zwUhKyMjFS8lXS7G31R85rkbM55up2YFmdykWdAw2giBDJpiQ==",
+        "dependencies": {
+          "Microsoft.Extensions.Configuration.EnvironmentVariables": "10.0.0",
+          "Microsoft.Extensions.Logging.Configuration": "10.0.0",
+          "OpenTelemetry.Api.ProviderBuilderExtensions": "1.18.0"
+        }
+      },
+      "OpenTelemetry.Api": {
+        "type": "Transitive",
+        "resolved": "1.18.0",
+        "contentHash": "Dhzm5oughIY9EWckt2J1yXcEbXpki5WCL2q7prJoYxzH6C7jdkfGtPMTkUVZZ4AhjJKzQnlC+kLSIlmIVwC4Vw=="
+      },
+      "OpenTelemetry.Api.ProviderBuilderExtensions": {
+        "type": "Transitive",
+        "resolved": "1.18.0",
+        "contentHash": "io6A6PJFp3vIObRGf6oPjdHsdglkinXt/0SpTDJHrVnsLxUtOzwh/QwTsnhBJ43wJ6QcGMkyNzsSSY8XEB1Q5Q==",
+        "dependencies": {
+          "OpenTelemetry.Api": "1.18.0"
+        }
+      },
+      "OpenTelemetry.Exporter.OpenTelemetryProtocol": {
+        "type": "Transitive",
+        "resolved": "1.18.0",
+        "contentHash": "Et3WAviooKGObZjUZN8d6eTsdJs1YM3ZoN+KlWSAHksTmHG1nyGi9XGo2wb0fkFMWK0g80FOPdR1njg52Dm+aw==",
+        "dependencies": {
+          "OpenTelemetry": "1.18.0"
+        }
+      },
+      "OpenTelemetry.Extensions.Hosting": {
+        "type": "Transitive",
+        "resolved": "1.18.0",
+        "contentHash": "u+JMA82H65MKwMvd2qUpL8C2qE4Jux2nvX9hmy036UK/Apv2YyIRYCttF/vlX6nMPcAKI8BXkscmL4QG3C69fw==",
+        "dependencies": {
+          "OpenTelemetry": "1.18.0"
+        }
+      },
+      "OpenTelemetry.Instrumentation.AspNetCore": {
+        "type": "Transitive",
+        "resolved": "1.18.0",
+        "contentHash": "hBiMXE/CGIAHUOpi0gScNkjHB0L9XbCin5lZObL+dMBl4OmpndnHgxP3JZDnnGtU6qOzdeh8TYUV9f6Jgmmhlw==",
+        "dependencies": {
+          "OpenTelemetry.Api.ProviderBuilderExtensions": "[1.18.0, 2.0.0)"
+        }
+      },
+      "OpenTelemetry.Instrumentation.Http": {
+        "type": "Transitive",
+        "resolved": "1.18.0",
+        "contentHash": "/X57peOOa4a+9V4DSVXbuIWdsAxmU5gsxw8lu+gJU0zuewsYhC9f6qdm8GEW0VvqG9e+gxn0HdVR5G3YHcWDTw==",
+        "dependencies": {
+          "Microsoft.Extensions.Configuration": "10.0.0",
+          "OpenTelemetry.Api.ProviderBuilderExtensions": "[1.18.0, 2.0.0)"
+        }
+      },
+      "OpenTelemetry.Instrumentation.Runtime": {
+        "type": "Transitive",
+        "resolved": "1.18.0",
+        "contentHash": "McuXGjBJDL/Cown2PxfUQysK98MZG7ZDjO/IKUtaAx8t1m0PB0d+QtJC79RFTVipMhRIwjJiULNOp0OGfZbvwg==",
+        "dependencies": {
+          "OpenTelemetry.Api": "[1.18.0, 2.0.0)"
         }
       },
       "PdfPig": {
@@ -453,7 +549,9 @@
         "type": "Project",
         "dependencies": {
           "TravelTracker.Accommodations.Data": "[1.0.0, )",
-          "TravelTracker.Security": "[1.0.0, )"
+          "TravelTracker.Accommodations.Domain": "[1.0.0, )",
+          "TravelTracker.Security": "[1.0.0, )",
+          "TravelTracker.ServiceDefaults": "[1.0.0, )"
         }
       },
       "traveltracker.accommodations.data": {
@@ -467,22 +565,13 @@
       "traveltracker.accommodations.domain": {
         "type": "Project"
       },
-      "traveltracker.api": {
-        "type": "Project",
-        "dependencies": {
-          "TravelTracker.Data": "[1.0.0, )",
-          "TravelTracker.Domain": "[1.0.0, )",
-          "TravelTracker.Security": "[1.0.0, )",
-          "TravelTracker.Trips.Data": "[1.0.0, )",
-          "TravelTracker.Trips.Domain": "[1.0.0, )"
-        }
-      },
       "traveltracker.attractions.api": {
         "type": "Project",
         "dependencies": {
           "TravelTracker.Attractions.Data": "[1.0.0, )",
           "TravelTracker.Attractions.Domain": "[1.0.0, )",
-          "TravelTracker.Security": "[1.0.0, )"
+          "TravelTracker.Security": "[1.0.0, )",
+          "TravelTracker.ServiceDefaults": "[1.0.0, )"
         }
       },
       "traveltracker.attractions.data": {
@@ -496,15 +585,6 @@
       "traveltracker.attractions.domain": {
         "type": "Project"
       },
-      "traveltracker.data": {
-        "type": "Project",
-        "dependencies": {
-          "TravelTracker.Domain": "[1.0.0, )"
-        }
-      },
-      "traveltracker.domain": {
-        "type": "Project"
-      },
       "traveltracker.security": {
         "type": "Project",
         "dependencies": {
@@ -513,11 +593,24 @@
           "Swashbuckle.AspNetCore": "[11.0.1, )"
         }
       },
+      "traveltracker.servicedefaults": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.Extensions.ServiceDiscovery": "[10.10.0, )",
+          "OpenTelemetry.Exporter.OpenTelemetryProtocol": "[1.18.0, )",
+          "OpenTelemetry.Extensions.Hosting": "[1.18.0, )",
+          "OpenTelemetry.Instrumentation.AspNetCore": "[1.18.0, )",
+          "OpenTelemetry.Instrumentation.Http": "[1.18.0, )",
+          "OpenTelemetry.Instrumentation.Runtime": "[1.18.0, )"
+        }
+      },
       "traveltracker.settings.api": {
         "type": "Project",
         "dependencies": {
           "TravelTracker.Security": "[1.0.0, )",
-          "TravelTracker.Settings.Data": "[1.0.0, )"
+          "TravelTracker.ServiceDefaults": "[1.0.0, )",
+          "TravelTracker.Settings.Data": "[1.0.0, )",
+          "TravelTracker.Settings.Domain": "[1.0.0, )"
         }
       },
       "traveltracker.settings.data": {
@@ -535,6 +628,7 @@
         "type": "Project",
         "dependencies": {
           "TravelTracker.Security": "[1.0.0, )",
+          "TravelTracker.ServiceDefaults": "[1.0.0, )",
           "TravelTracker.Transport.Data": "[1.0.0, )",
           "TravelTracker.Transport.Domain": "[1.0.0, )"
         }
@@ -554,9 +648,10 @@
         "type": "Project",
         "dependencies": {
           "PdfPig": "[0.1.16, )",
-          "TravelTracker.Api": "[1.0.0, )",
           "TravelTracker.Security": "[1.0.0, )",
-          "TravelTracker.Trips.Data": "[1.0.0, )"
+          "TravelTracker.ServiceDefaults": "[1.0.0, )",
+          "TravelTracker.Trips.Data": "[1.0.0, )",
+          "TravelTracker.Trips.Domain": "[1.0.0, )"
         }
       },
       "traveltracker.trips.data": {
