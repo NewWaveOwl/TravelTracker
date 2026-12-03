@@ -21,6 +21,17 @@ namespace TravelTracker.Attractions.Api.Tests;
  */
 public sealed class AuthenticationTests
 {
+    [Fact]
+    public async Task HealthWrongMethodReachesRoutingWithoutABearer()
+    {
+        using var factory = new ApiFactory();
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = null;
+        using var response = await client.PostAsync("/health", null);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.Contains("GET", response.Content.Headers.Allow);
+    }
+
     [Theory]
     [InlineData("PublicKey", "")]
     [InlineData("PublicKey", "not a key")]

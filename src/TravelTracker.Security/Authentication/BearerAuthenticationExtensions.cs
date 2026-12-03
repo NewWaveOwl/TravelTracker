@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Authorization;
+using TravelTracker.Security.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -139,9 +140,9 @@ public static class BearerAuthenticationExtensions
                 options.AddPolicy(scope, policy => policy.RequireAuthenticatedUser()
                     .RequireAssertion(context => ScopePolicies.HasScope(context.User, settings.Value.ScopeClaimType, scope)));
             options.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAssertion(_ => false).Build();
-            // Let routing return 404 when nothing matched. Every matched route needs an explicit policy or AllowAnonymous.
+            // Let routing produce 404 and its synthetic 405. Application endpoints still need explicit authorization metadata.
             options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAssertion(context =>
-                context.Resource is HttpContext request && request.GetEndpoint() is null).Build();
+                context.Resource is HttpContext request && ApiRoutingOutcome.IsRejection(request.GetEndpoint())).Build();
         });
         return services;
     }

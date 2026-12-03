@@ -23,9 +23,20 @@ public sealed class LoginThrottle(TimeProvider timeProvider, ILoginThrottleStore
      * @param cancellationToken Cancels the reservation.
      * @return The time left on the lock, or null when sign-in may proceed.
      */
-    public async Task<TimeSpan?> TryBeginAsync(string username, CancellationToken cancellationToken)
+    public Task<TimeSpan?> TryBeginAsync(string username, CancellationToken cancellationToken) =>
+        ReserveAsync(Key(username), cancellationToken);
+
+    /**
+     * Reserves a password confirmation independently from sign-in attempts.
+     * @param accountId The public ID from the authenticated account record.
+     * @param cancellationToken Cancels the reservation.
+     * @return The time left on the lock, or null when confirmation may proceed.
+     */
+    public Task<TimeSpan?> TryBeginPasswordConfirmationAsync(Guid accountId, CancellationToken cancellationToken) =>
+        ReserveAsync(Key($"password-confirmation:{accountId:N}"), cancellationToken);
+
+    private async Task<TimeSpan?> ReserveAsync(string key, CancellationToken cancellationToken)
     {
-        var key = Key(username);
         if (await store.TryReserveAsync(key, timeProvider.GetUtcNow(), LockDuration, MaxFailures, cancellationToken))
             return null;
 

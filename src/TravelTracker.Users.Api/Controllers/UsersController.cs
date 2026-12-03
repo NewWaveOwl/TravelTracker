@@ -23,12 +23,15 @@ namespace TravelTracker.Users.Api.Controllers;
  * @param bootstrap Verifies and performs first-admin setup.
  * @param credentials Password credential store for the caller's own password change.
  * @param configuration Operator-owned service credential.
+ * @param administratorMfa Checks readiness for built-in administrator sign-in.
+ * @param throttle Limits current-password confirmation attempts.
  * @param logger Records rejected service calls and role decisions without identities or credentials.
  */
 [ApiController]
 [Route("api/v1/users")]
 public sealed class UsersController(IUserRepository repository, ProfileRepository profiles, UserProfileService userProfiles,
-    BootstrapService bootstrap, ICredentialRepository credentials, IConfiguration configuration, ILogger<UsersController> logger) : ControllerBase
+    BootstrapService bootstrap, ICredentialRepository credentials, IConfiguration configuration, AdministratorMfa administratorMfa,
+    LoginThrottle throttle, ILogger<UsersController> logger) : ControllerBase
 {
     private const string PicturePath = "/api/v1/users/me/picture";
 
@@ -147,6 +150,11 @@ public sealed class UsersController(IUserRepository repository, ProfileRepositor
         {
             logger.LogWarning("Password change refused: the account is {Status}.", stored.Account.Status);
             return Results.Forbid();
+        }
+        if (await throttle.TryBeginPasswordConfirmationAsync(stored.Account.PublicId, cancellationToken) is { } retryAfter)
+        {
+            Response.Headers.RetryAfter = Math.Ceiling(retryAfter.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Too many password confirmations. Try again later.");
         }
         if (PasswordCredentials.Verify(stored.PasswordHash, currentPassword) == PasswordVerificationResult.Failed)
         {
@@ -276,7 +284,10 @@ public sealed class UsersController(IUserRepository repository, ProfileRepositor
         if (!Request.IsHttps) return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Account administration requires HTTPS.");
         if (CurrentIdentity() is not { } actor) return Results.Unauthorized();
         if (string.IsNullOrWhiteSpace(request.Reason)) return Results.ValidationProblem(new Dictionary<string, string[]> { ["reason"] = ["Enter a reason for the role change."] });
-        var result = await repository.ChangeRoleAsync(actor.Issuer, actor.Subject, id, request.Role, request.ExpectedRole, request.Reason, HttpContext.RequestAborted);
+        Func<Guid, bool>? hasLocalMfa = configuration["Authentication:Bearer:Provider"] == BearerSettings.SupabaseProvider
+            ? null : administratorMfa.IsConfigured;
+        var result = await repository.ChangeRoleAsync(actor.Issuer, actor.Subject, id, request.Role, request.ExpectedRole,
+            request.Reason, HttpContext.RequestAborted, hasLocalMfa);
         logger.LogInformation("Role change to {Role} finished with outcome {Outcome}.", request.Role, result.Code);
         return result.Code switch
         {
@@ -285,7 +296,8 @@ public sealed class UsersController(IUserRepository repository, ProfileRepositor
             "notfound" => Results.NotFound(),
             "conflict" => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The account role changed. Refresh the user list before trying again."),
             "unchanged" => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The account already has the requested role; nothing changed."),
-            "last-administrator" => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The last active administrator cannot be demoted."),
+            "last-administrator" => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The last active administrator able to sign in cannot be demoted."),
+            "mfa-required" => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Configure an authenticator for the built-in account before promotion."),
             "invalid" => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The requested role change is not valid for this account."),
             _ => Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "The role change could not be confirmed.")
         };

@@ -54,6 +54,29 @@ public sealed class BootstrapApiTests
     }
 
     [Fact]
+    public async Task WrongMethodOnHealthReturns405WithAllowHeader()
+    {
+        using var app = new UsersApiFactory();
+        using var client = app.Browser();
+        using var response = await client.PostAsync("/health", null);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.Contains("GET", response.Content.Headers.Allow);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("12345678901234567890123456789012")]
+    public async Task BuiltInBootstrapRejectsMissingOrInvalidAuthenticatorConfiguration(string? seed)
+    {
+        using var app = new UsersApiFactory { BootstrapMfaSeed = seed };
+        using var client = app.Browser(app.Token());
+        using var response = await Provision(client);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("Configure an authenticator", await response.Content.ReadAsStringAsync());
+        Assert.Equal(0, app.Repository.BootstrapCalls);
+    }
+
+    [Fact]
     public async Task MissingCatalogueReadScopeCannotBootstrap()
     {
         using var app = new UsersApiFactory();

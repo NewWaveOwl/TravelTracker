@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using TravelTracker.Security.Authentication;
+using TravelTracker.Security.Hosting;
 
 namespace TravelTracker.Accommodations.Api.Access;
 
@@ -20,8 +21,8 @@ public sealed class AccommodationAccessMiddleware(RequestDelegate next, ILogger<
      */
     public async Task InvokeAsync(HttpContext context, UsersAccessClient users, CallerContext caller)
     {
-        var metadata = context.GetEndpoint()?.Metadata;
-        if (metadata is null || metadata.GetMetadata<IAllowAnonymous>() is not null)
+        var endpoint = context.GetEndpoint();
+        if (ApiRoutingOutcome.IsRejection(endpoint) || endpoint?.Metadata.GetMetadata<IAllowAnonymous>() is not null)
         {
             await next(context);
             return;

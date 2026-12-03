@@ -45,6 +45,7 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
     public MemoryCredentialRepository Credentials { get; } = WithAdministratorLogin();
     public UsersLogCapture Logs { get; } = new();
     public string ConfiguredSecret { get; set; } = Secret;
+    public string? BootstrapMfaSeed { get; set; } = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     /** Runs the host with Supabase as the identity provider instead of the built-in password sign-in. */
     public bool Supabase { get; init; }
     /** The Supabase Auth user endpoint, used to confirm the email behind a token when Supabase is the provider. */
@@ -85,6 +86,7 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
             ["Bootstrap:Email"] = Email,
             ["Bootstrap:Issuer"] = TokenIssuer,
             ["Bootstrap:Secret"] = ConfiguredSecret,
+            [$"Authentication:AdminMfa:Secrets:{Credentials.For(Username)?.Account.PublicId:N}"] = BootstrapMfaSeed,
             ["UsersAccess:ServiceToken"] = ServiceToken,
             ["UsersAccess:AllowedServiceSubjects:0"] = ServiceSubject,
         }));

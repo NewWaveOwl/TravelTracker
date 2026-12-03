@@ -391,6 +391,37 @@ public sealed class AccountTests : BunitContext
     }
 
     [Fact]
+    public void ConfirmedPasswordChangeRemovesTheDisplayedRecoveryCode()
+    {
+        var change = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var handler = new StubHandler((request, _) => request.RequestUri!.AbsolutePath switch
+        {
+            "/api/v1/users/me/recovery-code" => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new StringContent("""{"recoveryCode":"fixture-recovery-code"}""") }),
+            "/api/v1/users/me/password" => change.Task,
+            _ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Profile) }),
+        });
+        Configure(handler: handler);
+        authentication.SignIn("token", clock.GetUtcNow().AddMinutes(5));
+        var page = Render<Account>();
+        page.WaitForElement("#recovery-current-password").Change("old secret");
+        page.Find("#recovery-code-heading").ParentElement!.QuerySelector("form")!.Submit();
+        page.WaitForElement("#recovery-created-code");
+
+        FillPasswordForm(page, "old secret", "new secret password", "new secret password");
+        SubmitPasswordForm(page);
+        Assert.Contains("fixture-recovery-code", page.Markup);
+        change.SetResult(new HttpResponseMessage(HttpStatusCode.NoContent));
+
+        page.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("fixture-recovery-code", page.Markup);
+            Assert.Contains("Generate a new recovery code below", page.Markup);
+            Assert.Single(page.FindAll("#recovery-current-password"));
+        });
+    }
+
+    [Fact]
     public void WrongCurrentPasswordShowsServerMessageAndKeepsTypedProfileDraft()
     {
         var handler = new StubHandler((request, _) => Task.FromResult(request.Method == HttpMethod.Post

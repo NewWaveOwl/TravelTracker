@@ -16,6 +16,20 @@ public sealed class AdministratorMfa(IConfiguration configuration, TimeProvider 
     private const string Base32Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
     /**
+     * Checks whether a built-in account has a usable seed in this Users deployment.
+     * @param accountId The account's public identifier.
+     * @return Whether the configured seed passes the sign-in decoder.
+     */
+    public bool IsConfigured(Guid accountId)
+    {
+        Span<byte> key = stackalloc byte[20];
+        try { return DecodeSeed(Seed(accountId), key); }
+        finally { CryptographicOperations.ZeroMemory(key); }
+    }
+
+    private string? Seed(Guid accountId) => configuration[$"Authentication:AdminMfa:Secrets:{accountId:N}"];
+
+    /**
      * Verifies a six-digit code within one 30-second step of server time and consumes that step.
      * @param credential The administrator whose password was just verified.
      * @param code The user's submitted authenticator code.
@@ -28,7 +42,7 @@ public sealed class AdministratorMfa(IConfiguration configuration, TimeProvider 
             !int.TryParse(code, NumberStyles.None, CultureInfo.InvariantCulture, out var value))
             return false;
 
-        var seed = configuration[$"Authentication:AdminMfa:Secrets:{credential.Account.PublicId:N}"];
+        var seed = Seed(credential.Account.PublicId);
         var key = new byte[20];
         long? matchedStep = null;
         try

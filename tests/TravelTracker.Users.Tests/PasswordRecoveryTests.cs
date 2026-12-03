@@ -33,6 +33,32 @@ public sealed class PasswordRecoveryTests
     }
 
     [Fact]
+    public async Task PasswordConfirmationsAreLimitedPerAccountAcrossSessionsAndRoutes()
+    {
+        using var app = Seeded();
+        app.Credentials.Seed("other", UsersApiFactory.Issuer, "other-subject", PasswordCredentials.Hash(Password));
+        using var first = app.Browser(app.Token(subject: Subject, scope: "users.write"));
+        using var second = app.Browser(app.Token(subject: Subject, scope: "users.write users.read"));
+        using var other = app.Browser(app.Token(subject: "other-subject", scope: "users.write"));
+
+        for (var count = 0; count < LoginThrottle.MaxFailures; count++)
+        {
+            using var incorrect = await first.PostAsJsonAsync(GeneratePath, new { currentPassword = "incorrect" });
+            Assert.Equal(HttpStatusCode.BadRequest, incorrect.StatusCode);
+        }
+
+        using var limited = await second.PostAsJsonAsync(GeneratePath, new { currentPassword = Password });
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.True(limited.Headers.RetryAfter?.Delta > TimeSpan.Zero);
+        using var change = await second.PostAsJsonAsync("/api/v1/users/me/password",
+            new { currentPassword = Password, newPassword = NewPassword });
+        Assert.Equal(HttpStatusCode.TooManyRequests, change.StatusCode);
+        Assert.True(change.Headers.RetryAfter?.Delta > TimeSpan.Zero);
+        Assert.Null(app.Credentials.For(Username).RecoveryCodeDigest);
+        _ = await GenerateAsync(other);
+    }
+
+    [Fact]
     public async Task AResetChangesThePasswordAndConsumesTheCode()
     {
         using var app = Seeded();

@@ -30,6 +30,8 @@ For local development, use the Users service's `traveltracker-users` user-secret
 
 For the optional Supabase provider, enroll the administrator's TOTP with Supabase before the grant takes effect. Sign in with the provider's six-digit authenticator code. The API verifies the provider-signed `aal2` claim alongside the current Users role. [Supabase TOTP documentation](https://supabase.com/docs/guides/auth/auth-mfa/totp)
 
+For built-in accounts, first-administrator setup and later promotions return `409` until the account has valid seed configuration. Configure the same seed on every Users replica before proceeding. A handover requires another active built-in administrator with a password credential and valid seed configuration.
+
 ## Review and test evidence
 
 Independent read-only review found no Critical/High issues. Its one Medium finding (deactivated profile disclosure) was fixed and covered by a real-bearer regression. Tests cover verified email and subject mismatch, missing/wrong credentials, rejected JWTs, HTTPS, no provider-response redirect, permanent bootstrap consumption, concurrency, replay without re-elevation, deletion/demotion, atomic audit rollback, and frontend secret handling.

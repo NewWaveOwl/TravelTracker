@@ -17,9 +17,10 @@ namespace TravelTracker.Users.Api.Controllers;
  * Generates and consumes recovery codes for built-in password accounts.
  * @param credentials Persists credentials and consumes each code atomically.
  * @param configuration Selects the identity provider.
+ * @param throttle Limits password confirmations for each authenticated account.
  */
 [ApiController]
-public sealed class PasswordRecoveryController(ICredentialRepository credentials, IConfiguration configuration) : ControllerBase
+public sealed class PasswordRecoveryController(ICredentialRepository credentials, IConfiguration configuration, LoginThrottle throttle) : ControllerBase
 {
     /**
      * Issues a new private recovery code after verifying the signed-in caller's password.
@@ -38,6 +39,11 @@ public sealed class PasswordRecoveryController(ICredentialRepository credentials
         var cancellationToken = HttpContext.RequestAborted;
         var stored = await credentials.FindByIdentityAsync(new ProviderIdentity(issuer, subject), cancellationToken);
         if (stored?.Account.Status != UserStatus.Active) return Results.Forbid();
+        if (await throttle.TryBeginPasswordConfirmationAsync(stored.Account.PublicId, cancellationToken) is { } retryAfter)
+        {
+            Response.Headers.RetryAfter = Math.Ceiling(retryAfter.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Too many password confirmations. Try again later.");
+        }
         if (PasswordCredentials.Verify(stored.PasswordHash, request.CurrentPassword) == PasswordVerificationResult.Failed)
             return Results.ValidationProblem(new Dictionary<string, string[]> { ["currentPassword"] = ["The current password is not correct."] });
 
