@@ -123,12 +123,22 @@ public sealed class UsersAccessClient(HttpClient httpClient, IConfiguration conf
         }
 
         var access = await response.Content.ReadFromJsonAsync<ResolvedUserAccess>(cancellationToken);
-        if (access?.UserId == resolved.UserId &&
-            access.Status is "active" or "banned" or "deactivated" &&
-            access.Role is "traveller" or "administrator")
-            return new UserAccessRecord(access.Status, access.Role);
-        logger.LogWarning("Users standing lookup returned a mismatched user, status or role.");
-        return null;
+        if (access is null || access.UserId != resolved.UserId)
+        {
+            logger.LogWarning("Users standing lookup returned a mismatched user.");
+            return null;
+        }
+        if (access.Status is not ("active" or "banned" or "deactivated"))
+        {
+            logger.LogWarning("Users standing lookup returned an invalid status.");
+            return null;
+        }
+        if (access.Role is not ("traveller" or "administrator"))
+        {
+            logger.LogWarning("Users standing lookup returned an invalid role.");
+            return null;
+        }
+        return new UserAccessRecord(access.Status, access.Role);
     }
 
     private sealed record ResolvedUserId(Guid UserId);

@@ -112,8 +112,9 @@ public sealed class FailureBoundaryTests
     [InlineData("content-type", "invalid JSON")]
     [InlineData("unexpected-success", "HTTP 201")]
     [InlineData("json", "invalid JSON")]
-    [InlineData("status", "invalid status or role")]
-    [InlineData("role", "invalid status or role")]
+    [InlineData("status", "invalid status")]
+    [InlineData("role", "invalid role")]
+    [InlineData("mismatched-user", "mismatched user")]
     [InlineData("null", "empty user identifier")]
     [InlineData("encoding", "invalid response encoding")]
     public async Task UsersFailures_LogDistinctSafeReasonAndFailClosed(string failure, string reason)
@@ -289,7 +290,7 @@ public sealed class FailureBoundaryTests
             if (failure == "unexpected-success") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
             if (failure == "not-found") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             if (failure == "http") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
-            if (request.Method == HttpMethod.Post && failure is "status" or "role")
+            if (request.Method == HttpMethod.Post && failure is ("status" or "role" or "mismatched-user"))
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = System.Net.Http.Json.JsonContent.Create(new { userId = UserId })
@@ -299,6 +300,7 @@ public sealed class FailureBoundaryTests
                 "json" => "{secret",
                 "status" => System.Text.Json.JsonSerializer.Serialize(new { userId = UserId, status = "secret", role = "traveller" }),
                 "role" => System.Text.Json.JsonSerializer.Serialize(new { userId = UserId, status = "active", role = "secret" }),
+                "mismatched-user" => System.Text.Json.JsonSerializer.Serialize(new { userId = Guid.Empty, status = "active", role = "traveller" }),
                 "null" => "null",
                 _ => "{\"status\":\"active\",\"role\":\"traveller\"}"
             };
