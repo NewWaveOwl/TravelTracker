@@ -51,6 +51,8 @@ jobs:
           az bicep install --only-show-errors
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/TestAspireCloud.ps1 -TemplateDirectory "$env:RUNNER_TEMP/azure-templates"
+      - name: Verify Azure session and deployment state guards
+        run: dotnet run --file scripts/TestAzureDeployment.cs
 
   test:
     runs-on: ubuntu-latest

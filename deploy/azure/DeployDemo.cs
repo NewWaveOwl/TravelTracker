@@ -77,7 +77,7 @@ try
     if (!File.Exists(Path.Combine(repo, "deploy/azure/apps.bicep")))
         throw new InvalidOperationException("Run this script from the repository root.");
 
-    var statePath = Environment.GetEnvironmentVariable("TRAVELTRACKER_DEPLOY_STATE") ?? Path.Combine(repo, ".artifacts/azure/demo-state.json");
+    var statePath = Path.GetFullPath(Environment.GetEnvironmentVariable("TRAVELTRACKER_DEPLOY_STATE") ?? Path.Combine(repo, ".artifacts/azure/demo-state.json"));
     string? restoredImageTag = null;
     if (refreshOnly)
     {

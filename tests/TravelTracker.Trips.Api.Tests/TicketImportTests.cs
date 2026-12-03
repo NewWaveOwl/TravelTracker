@@ -360,7 +360,7 @@ public sealed class TicketImportTests
         var second = Upload(client, trip.TripId, TicketPdfFixture.Build());
         try
         {
-            await parser.BothEntered.WaitAsync(TimeSpan.FromSeconds(5));
+            await parser.BothEntered.WaitAsync(TimeSpan.FromSeconds(15));
             Assert.Equal(HttpStatusCode.TooManyRequests, (await Upload(client, trip.TripId, TicketPdfFixture.Build())).StatusCode);
         }
         finally { parser.Dispose(); }

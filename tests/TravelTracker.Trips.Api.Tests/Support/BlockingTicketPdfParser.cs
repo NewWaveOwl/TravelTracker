@@ -10,6 +10,14 @@ internal sealed class BlockingTicketPdfParser : ITicketPdfParser, IDisposable
     private readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int count;
 
+    public BlockingTicketPdfParser()
+    {
+        // Two-core CI runners start with two minimum worker threads; holding two synchronously would stall admission.
+        ThreadPool.GetMinThreads(out var workers, out var completionPorts);
+        if (workers < 8)
+            ThreadPool.SetMinThreads(8, completionPorts);
+    }
+
     internal Task BothEntered => entered.Task;
 
     /**
