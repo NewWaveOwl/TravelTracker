@@ -24,6 +24,7 @@ Every API host reads the same settings (environment variables use `__` for `:`):
 | --- | --- |
 | `Authentication:Bearer:Provider` | `Local` (default) or `Supabase`. Supabase also needs `Authority` (the project's `/auth/v1` URL, the same as `Issuer`) and verifies tokens against its published signing keys instead of `PublicKey`. |
 | `Authentication:Bearer:PublicKey` | Local only. PEM public key (`-----BEGIN PUBLIC KEY-----`) that verifies signatures. Not secret. The Users API may leave it blank and derives it from its private key. |
+| `Authentication:Bearer:AdditionalPublicKeys` | Local only. Up to two additional PEM public keys accepted during rollover. Use `Authentication__Bearer__AdditionalPublicKeys__0` for the first entry. |
 | `Authentication:Bearer:Issuer` | Exact `iss` the tokens must carry. The launcher uses the Users origin. |
 | `Authentication:Bearer:Audience` | The `aud` this API accepts. |
 | `Authentication:Bearer:ScopeClaimType` | Claim that carries scopes, `scope`. |
@@ -106,8 +107,19 @@ dotnet test tests/TravelTracker.Trips.Api.Tests --configuration Release --no-res
 dotnet test tests/TravelTracker.Users.Tests --configuration Release --no-restore --filter "Category!=PostgreSQL"
 ```
 
+The rollover test verifies both keys during overlap, removal of the old key, and rejection of an unrelated key through the real bearer handler.
+
 The CI-wide verification is `dotnet build TravelTracker.Tests.slnx --configuration Release` followed by `dotnet test TravelTracker.Tests.slnx --configuration Release --filter "Category!=PostgreSQL"`. The implementation record in [M4-01 plan](milestone-4/M4-01-plan.md) lists the exact run results. The tests verify local JWT handler behavior and HTTP contracts, not deployed TLS or key rotation.
 
-Assets are catalogue integrity and the trusted caller identity. The trust boundary is the bearer token received over HTTP; the configured public key establishes identity. Forged or replayed-to-another-audience tokens are rejected by validation; exact scopes prevent accidental privilege inheritance. Residual risks include compromised issuer keys/tokens, every API sharing one public key (so any holder of the Users private key can mint any token), token replay before expiry, no per-address rate limit on the Users sign-in endpoints beyond the frontend's (the Users API is internal-only; the lockout below is per username and held in memory, so each Users instance counts on its own and a restart clears it), no key rotation, and the still-unimplemented standing/ownership rules. Keep deployment configuration trusted, the private key on the Users host only, token lifetimes appropriate, and never log bearer values.
+Assets are catalogue integrity and the trusted caller identity. The trust boundary is the bearer token received over HTTP; the configured public key establishes identity. Forged or replayed-to-another-audience tokens are rejected by validation; exact scopes prevent accidental privilege inheritance. Residual risks include compromised issuer keys/tokens, every API sharing one public key (so any holder of the Users private key can mint any token), token replay before expiry, no per-address rate limit on the Users sign-in endpoints beyond the frontend's (the Users API is internal-only; the lockout below is per username and held in memory, so each Users instance counts on its own and a restart clears it), operator coordination during signing-key rotation. Keep deployment configuration trusted, the private key on the Users host only, token lifetimes appropriate, and never log bearer values.
 
 Framework reference: [Microsoft's .NET 10 JWT bearer configuration guidance](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-jwt-bearer-authentication?view=aspnetcore-10.0).
+
+
+## Rotate local signing keys
+
+1. Distribute the next public key to all six API hosts as an additional verification key. Restart the hosts while keeping the existing private key on Users.
+2. Once all hosts accept both keys, switch the Users issuer to the new private key. If Users explicitly configures its primary public key, switch that to the new key too and put the old public key in the additional set. If Users derives its primary key, put the old public key in the additional set before restarting the issuer.
+3. Update the other hosts' primary key to the new public key while retaining the old one as additional. Remove the old key after the longest old access or service token lifetime plus clock skew. In a compromise, remove the old key promptly and expect affected sessions to sign in again.
+
+The private key stays on Users. Supabase deployments follow the identity provider's published-key rotation process.
