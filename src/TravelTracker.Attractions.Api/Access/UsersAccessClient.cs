@@ -26,9 +26,7 @@ public sealed class UsersAccessClient(HttpClient httpClient, IConfiguration conf
      */
     public async Task<UserAccessRecord?> ResolveAsync(string issuer, string subject, CancellationToken cancellationToken)
     {
-        var internalBase = configuration["Users:InternalBaseUrl"];
-        var useScopedLookup = !string.IsNullOrWhiteSpace(internalBase);
-        if (!Uri.TryCreate(useScopedLookup ? internalBase : configuration["Users:AccessEndpoint"], UriKind.Absolute, out var endpoint) ||
+        if (!Uri.TryCreate(configuration["Users:InternalBaseUrl"], UriKind.Absolute, out var endpoint) ||
             endpoint.Scheme != Uri.UriSchemeHttps || endpoint.UserInfo.Length != 0 ||
             endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0)
         {
@@ -49,25 +47,7 @@ public sealed class UsersAccessClient(HttpClient httpClient, IConfiguration conf
         try
         {
             var authorization = new AuthenticationHeaderValue("Bearer", credential);
-            if (useScopedLookup)
-                return await ResolveByPublicIdAsync(endpoint, issuer, subject, authorization, budget.Token);
-
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
-            {
-                Content = JsonContent.Create(new { issuer, subject })
-            };
-            request.Headers.Authorization = authorization;
-            using var response = await httpClient.SendAsync(request, budget.Token);
-            if (response.StatusCode != HttpStatusCode.OK)
-            {
-                logger.LogWarning("Users access lookup returned HTTP {StatusCode}.", (int)response.StatusCode);
-                return null;
-            }
-            var access = await response.Content.ReadFromJsonAsync<UserAccessRecord>(budget.Token);
-            if (access?.Status is "active" or "banned" or "deactivated" &&
-                access.Role is "traveller" or "administrator") return access;
-            logger.LogWarning("Users access lookup returned an invalid status or role.");
-            return null;
+            return await ResolveByPublicIdAsync(endpoint, issuer, subject, authorization, budget.Token);
         }
         catch (Exception exception) when (exception is HttpRequestException or System.Text.Json.JsonException or FormatException or NotSupportedException ||
             exception is InvalidOperationException && exception.InnerException is ArgumentException ||

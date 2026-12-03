@@ -82,7 +82,7 @@ public sealed class FailureBoundaryTests
         using var httpClient = new HttpClient(handler);
         var users = new UsersAccessClient(httpClient, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Users:AccessEndpoint"] = "https://users.test",
+            ["Users:InternalBaseUrl"] = "https://users.test",
             ["Users:ServiceAccessToken"] = "test"
         }).Build(), new Logger<UsersAccessClient>(new LoggerFactory()));
         var called = false;
@@ -106,7 +106,7 @@ public sealed class FailureBoundaryTests
     [InlineData("timeout", "timeout")]
     [InlineData("transport", "transport failure")]
     [InlineData("http", "HTTP 503")]
-    [InlineData("not-found", "HTTP 404")]
+    [InlineData("not-found", "found no account")]
     [InlineData("rejected-credential", "HTTP 401")]
     [InlineData("forbidden-credential", "HTTP 403")]
     [InlineData("content-type", "invalid JSON")]
@@ -114,7 +114,7 @@ public sealed class FailureBoundaryTests
     [InlineData("json", "invalid JSON")]
     [InlineData("status", "invalid status or role")]
     [InlineData("role", "invalid status or role")]
-    [InlineData("null", "invalid status or role")]
+    [InlineData("null", "empty user identifier")]
     [InlineData("encoding", "invalid response encoding")]
     public async Task UsersFailures_LogDistinctSafeReasonAndFailClosed(string failure, string reason)
     {
@@ -123,11 +123,15 @@ public sealed class FailureBoundaryTests
         using var httpClient = new HttpClient(new FailureHandler(failure));
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Users:AccessEndpoint"] = failure == "missing-endpoint" ? null : failure == "http-endpoint" ? "http://secret-host.test" : "https://secret-host.test",
+            ["Users:InternalBaseUrl"] = failure == "missing-endpoint" ? null : failure == "http-endpoint" ? "http://secret-host.test" : "https://secret-host.test",
             ["Users:ServiceAccessToken"] = failure == "missing-credential" ? null : failure == "credential" ? "secret\ncredential" : "secret-credential"
         }).Build();
         var users = new UsersAccessClient(httpClient, configuration, logs.CreateLogger<UsersAccessClient>());
-        Assert.Null(await users.ResolveAsync("secret-issuer", "secret-subject", CancellationToken.None));
+        var result = await users.ResolveAsync("secret-issuer", "secret-subject", CancellationToken.None);
+        if (failure == "not-found")
+            Assert.Equal(new UserAccessRecord("deactivated", "traveller"), result);
+        else
+            Assert.Null(result);
         var message = Assert.Single(capture.Messages);
         Assert.Contains(reason, message);
         Assert.DoesNotContain("secret", message);
@@ -154,7 +158,7 @@ public sealed class FailureBoundaryTests
         using var logs = new LoggerFactory([capture]);
         using var httpClient = new HttpClient(new FailureHandler("timeout"));
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        { ["Users:AccessEndpoint"] = "https://users.test", ["Users:ServiceAccessToken"] = "test" }).Build();
+        { ["Users:InternalBaseUrl"] = "https://users.test", ["Users:ServiceAccessToken"] = "test" }).Build();
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
@@ -270,6 +274,7 @@ public sealed class FailureBoundaryTests
      */
     private sealed class FailureHandler(string failure) : HttpMessageHandler
     {
+        private static readonly Guid UserId = Guid.Parse("11111111-1111-1111-1111-111111111111");
         /** Gets how many requests reached the simulated Users dependency. */
         internal int Calls { get; private set; }
 
@@ -284,11 +289,16 @@ public sealed class FailureBoundaryTests
             if (failure == "unexpected-success") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
             if (failure == "not-found") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             if (failure == "http") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
+            if (request.Method == HttpMethod.Post && failure is "status" or "role")
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = System.Net.Http.Json.JsonContent.Create(new { userId = UserId })
+                });
             var json = failure switch
             {
                 "json" => "{secret",
-                "status" => "{\"status\":\"secret\",\"role\":\"traveller\"}",
-                "role" => "{\"status\":\"active\",\"role\":\"secret\"}",
+                "status" => System.Text.Json.JsonSerializer.Serialize(new { userId = UserId, status = "secret", role = "traveller" }),
+                "role" => System.Text.Json.JsonSerializer.Serialize(new { userId = UserId, status = "active", role = "secret" }),
                 "null" => "null",
                 _ => "{\"status\":\"active\",\"role\":\"traveller\"}"
             };

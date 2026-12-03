@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../TravelTracker.Accommodations.Data/TravelTracker.Accommodations.Data.csproj" />
+    <ProjectReference Include="../TravelTracker.Accommodations.Domain/TravelTracker.Accommodations.Domain.csproj" />
     <ProjectReference Include="../TravelTracker.Security/TravelTracker.Security.csproj" />
   </ItemGroup>
 </Project>

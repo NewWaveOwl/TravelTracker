@@ -67,7 +67,7 @@ Without `Authentication:Issuer:PrivateKey` the sign-in endpoints answer `503` an
 | PATCH `/api/v1/users/me` | `users.write` |
 | POST `/api/v1/users/me/password` | `users.write` |
 | GET `/api/v1/users` and PATCH `/api/v1/users/{id}/role` | `users.admin` plus live active-administrator authorization |
-| Users bootstrap/admin/internal and legacy service-access routes | The route-specific policy and identity rules in [the API contract](api.md#users-contracts); the legacy `/api/v1/users/access` service credential remains separate |
+| Users bootstrap, administrator, and scoped internal routes | The route-specific policy and identity rules in [the API contract](api.md#users-contracts) |
 
 Read and write are independent. A write-only token cannot subsequently GET the created Location without read permission. Missing/invalid tokens yield `401` and a Bearer challenge; valid tokens lacking a required scope yield `403`, before model binding or mutation. Existing validation and not-found semantics apply after permission checks. Both the fallback policy (no attribute) and default policy (bare `[Authorize]`) require `catalogue.read`. Authors must still add explicit write policies to mutations; the read default does not infer permissions from HTTP verbs. Deliberately public endpoints require `[AllowAnonymous]`. Swagger names the read permission for implicit policies and correctly lists both `401` and `403`.
 
