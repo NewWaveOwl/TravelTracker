@@ -8,6 +8,22 @@
 
 `IndependentDeviceReadsPrivatePictureAfterRestartAndAnInvalidReplacement` exercises the production Users HTTP routes, real signed tokens and isolated PostgreSQL. It starts a second application host on the same database with an independent test signing key, checks that the second owner's session still reads the saved image, and verifies `image/png`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. An anonymous request receives `401`, another account's `/me/picture` receives `404`, and an invalid replacement leaves the original bytes intact. `SecondDeviceWithItsOwnTokenReadsTheReplacedPicture` also exercises separate signed HTTP clients without a restart.
 
+### Feedback remediation and verification
+
+| Feedback | Current implementation | Evidence |
+| --- | --- | --- |
+| Explicit authorization | Named policies for matched protected routes and default denial for implicit policies | Signed bearer tests exercise default, fallback, named policies, health and unmatched paths. |
+| Password policy, private registration and recovery | Minimum 12 for new passwords, uniform valid registration `204`, and one-use recovery codes | Existing shorter passwords still sign in. HTTP and relational tests cover registration, invalid and consumed codes, and reset races. |
+| Administrator MFA | Built-in TOTP and Supabase assurance gate admin functions in Users and the catalogue APIs | Local HTTPS with PostgreSQL rejected a pre-promotion token, rejected missing TOTP, accepted a valid TOTP and rejected its replay. Supabase uses signed test tokens and a fake provider. |
+| HTTPS and cookies | Secure session cookies, HTTPS and HSTS in deployed APIs, security response headers | Production-mode header and redirect tests cover TLS forwarding. The local launcher served all six API health endpoints over HTTPS. |
+| Shared throttling | PostgreSQL atomically reserves account checks across Users replicas. Frontend per-address limits apply per replica. | An HTTP test across two hosts held five same-account requests in flight and verified seven more returned `429` before checking credentials. The Azure demo uses one frontend replica. |
+| Reproducible builds and key rotation | Committed locks, audited restore, credential hygiene, pinned CI references, CycloneDX SBOM and bounded local public-key overlap | Both solutions restored in locked mode and built with zero warnings or errors. The signed JWT rotation test accepts both keys during rollover and rejects the retired key after removal. |
+| Audit and centralized monitoring | Profile and picture audit entries commit atomically. The opt-in Azure Monitor template routes console and system logs and provisions alerts. | PostgreSQL tests verify audit rollback and scope. Bicep compiled locally. Alert delivery and live Azure ingestion remain unverified. |
+
+The application and domain suite passed **1,952** tests, the isolated PostgreSQL suite passed **94**, and the browser interaction suite passed **59**. No tests failed or were skipped. A live Users API on localhost over trusted HTTPS used a disposable PostgreSQL database. One client uploaded a picture, the host restarted, and an independently authenticated client retrieved the same bytes with private headers. A different account received `404` and an anonymous client received `401`. The same live run verified one-use password recovery. These checks used independent clients on one workstation.
+
+Two local review rounds checked the remediation. Round one led to atomic attempt reservation, a final credential freshness check, recovery-code invalidation on password change, and a common registration write path. Round two confirmed administrator assurance across the API boundaries and led to MFA seed checks in tracked configuration and seed isolation in the launcher. A teammate's GitHub review and any coursework submission are separate delivery steps. Account deletion, refresh tokens and per-token server-side revocation remain unimplemented. Account recovery requires a code generated while signed in.
+
 Identity is built in. The Users API stores a PBKDF2 hash per account in its own PostgreSQL database and signs ES256 access tokens. Other APIs are resource servers that verify those tokens with one configured public key. No external identity provider is used. Supabase is only an optional PostgreSQL host. Details are in [authentication](../authentication.md) and [api](../api.md).
 
 ## Threat model

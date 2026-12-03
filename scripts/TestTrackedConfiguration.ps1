@@ -26,7 +26,7 @@ function Assert-CredentialFree {
         return
     }
 
-    $sensitiveSetting = $Setting -match '(?:^|:)ConnectionStrings(?:$|:)' -or
+    $sensitiveSetting = $Setting -match '(?:^|:)(?:ConnectionStrings|Secrets)(?:$|:)' -or
         $Setting -match '(?:Password|Secret|PrivateKey|AccessToken|ServiceToken|ServiceRoleKey|ApiKey|ServiceEmail)$'
     $credentialContent = [string] $Value -match '-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----|\bsb_secret_|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|[a-z][a-z0-9+.-]*://[^/\s?#]+:[^/\s?#]+@'
 

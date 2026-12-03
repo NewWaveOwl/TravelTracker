@@ -171,7 +171,8 @@ try
         var project = frontend ? "TravelTracker.Frontend" : $"TravelTracker.{service}.Api";
         var folder = Path.Combine(repo, "src", project);
         var origin = $"https://localhost:{port}";
-        var start = Dotnet(folder, Path.Combine(folder, "bin", "Debug", "net11.0", project + ".dll"));
+        var start = Dotnet(folder, [Path.Combine(folder, "bin", "Debug", "net11.0", project + ".dll")],
+            allowAdministratorSeeds: service == "Users");
         var settings = start.Environment;
         settings["ASPNETCORE_ENVIRONMENT"] = "Development";
         settings["DOTNET_ENVIRONMENT"] = "Development";
@@ -378,7 +379,7 @@ static async Task SaveConfigurationAsync(string path, Dictionary<string, string>
  */
 static async Task<(Process Child, string Connection)> StartLocalDatabaseAsync(string repo, CancellationToken cancellationToken)
 {
-    var start = Dotnet(repo, "run", "--file", Path.Combine("scripts", "StartLocalDb.cs"), "--", "--follow-parent");
+    var start = Dotnet(repo, ["run", "--file", Path.Combine("scripts", "StartLocalDb.cs"), "--", "--follow-parent"]);
     start.RedirectStandardInput = true;
     start.RedirectStandardOutput = true;
     var child = Process.Start(start) ?? throw new InvalidOperationException("Could not start the local database script.");
@@ -406,9 +407,15 @@ static async Task<(Process Child, string Connection)> StartLocalDatabaseAsync(st
     }
 }
 
-static ProcessStartInfo Dotnet(string folder, params string[] arguments)
+static ProcessStartInfo Dotnet(string folder, string[] arguments, bool allowAdministratorSeeds = false)
 {
     var start = new ProcessStartInfo("dotnet") { WorkingDirectory = folder, UseShellExecute = false };
+    if (!allowAdministratorSeeds)
+    {
+        var seedVariables = start.Environment.Keys.Where(key => key.Replace("__", ":")
+            .StartsWith("Authentication:AdminMfa:Secrets:", StringComparison.OrdinalIgnoreCase)).ToArray();
+        foreach (var name in seedVariables) start.Environment.Remove(name);
+    }
     foreach (var argument in arguments)
         start.ArgumentList.Add(argument);
     return start;
