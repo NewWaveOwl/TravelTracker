@@ -1,9 +1,12 @@
 using TravelTracker.Security.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using System.Security.Claims;
+using System.Threading.RateLimiting;
 using TravelTracker.Security.Authentication;
+using TravelTracker.Users.Api.Controllers;
 using TravelTracker.Users.Api.Services;
 using TravelTracker.Users.Data;
 using TravelTracker.Users.Data.Repositories;
@@ -22,6 +25,17 @@ public class UsersProgram
     {
         var builder = ApiHostBuilder.Create(args);
         builder.Services.AddControllers();
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy(AuthController.CredentialRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 120,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                }));
+        });
         builder.Services.AddApiBearerAuthentication(builder.Configuration);
         // lazy so late configuration overrides are honored; read once, not per request
         var allowedServiceSubjects = new Lazy<HashSet<string?>>(() => builder.Configuration.GetSection("UsersAccess:AllowedServiceSubjects")
@@ -44,9 +58,11 @@ public class UsersProgram
             TravelTracker.Users.Data.Repositories.Profile.UserRepository>();
         builder.Services.AddScoped<TravelTracker.Users.Data.Repositories.Credentials.ICredentialRepository,
             TravelTracker.Users.Data.Repositories.Credentials.CredentialRepository>();
+        builder.Services.AddScoped<TravelTracker.Users.Data.Repositories.Credentials.ILoginThrottleStore,
+            TravelTracker.Users.Data.Repositories.Credentials.PostgresLoginThrottleStore>();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<TokenIssuer>();
-        builder.Services.AddSingleton<LoginThrottle>();
+        builder.Services.AddScoped<LoginThrottle>();
         builder.Services.AddScoped<UserProfileService>();
         builder.Services.AddScoped<BootstrapService>();
         builder.Services.AddHttpClient<VerifiedIdentityClient>(client => client.Timeout = TimeSpan.FromSeconds(5))
@@ -91,6 +107,8 @@ public class UsersProgram
                 }
             }
         });
+        app.UseRouting();
+        app.UseRateLimiter();
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();

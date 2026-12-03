@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TravelTracker.Security.Authentication;
 using TravelTracker.Users.Api.Contracts;
 using TravelTracker.Users.Api.Services;
@@ -25,6 +26,9 @@ namespace TravelTracker.Users.Api.Controllers;
 public sealed class AuthController(ICredentialRepository credentials, TokenIssuer tokens, IConfiguration configuration,
     TimeProvider timeProvider, LoginThrottle throttle, ILogger<AuthController> logger) : ControllerBase
 {
+    /** Shared name of the per-address API limit on credential submissions. */
+    internal const string CredentialRateLimit = "users-credentials";
+
     /** Hash checked when the login is unknown, so a miss costs the same as a wrong password. */
     private static readonly string DummyHash = PasswordCredentials.Hash("not-a-real-password");
 
@@ -34,6 +38,7 @@ public sealed class AuthController(ICredentialRepository credentials, TokenIssue
      * @return The token on success, or a validation, conflict or availability failure.
      */
     [HttpPost("register")]
+    [EnableRateLimiting(CredentialRateLimit)]
     public async Task<IResult> Register(CredentialsRequest request)
     {
         if (Unavailable() is { } unavailable) return unavailable;
@@ -64,10 +69,11 @@ public sealed class AuthController(ICredentialRepository credentials, TokenIssue
      * @return The token, 401 for any wrong credential, or 403 for an account that is not active.
      */
     [HttpPost("login")]
+    [EnableRateLimiting(CredentialRateLimit)]
     public async Task<IResult> Login(CredentialsRequest request)
     {
         if (Unavailable() is { } unavailable) return unavailable;
-        if (throttle.RetryAfter(request.Username) is { } retryAfter)
+        if (await throttle.RetryAfterAsync(request.Username, HttpContext.RequestAborted) is { } retryAfter)
         {
             logger.LogWarning("Sign-in refused: the username is locked after repeated failures.");
             Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
@@ -77,11 +83,11 @@ public sealed class AuthController(ICredentialRepository credentials, TokenIssue
         var result = PasswordCredentials.Verify(stored?.PasswordHash ?? DummyHash, request.Password);
         if (stored is null || result == PasswordVerificationResult.Failed)
         {
-            throttle.RecordFailure(request.Username);
+            await throttle.RecordFailureAsync(request.Username, HttpContext.RequestAborted);
             logger.LogWarning("Sign-in refused: unknown username or wrong password.");
             return Results.Unauthorized();
         }
-        throttle.Reset(request.Username);
+        await throttle.ResetAsync(request.Username, HttpContext.RequestAborted);
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
             await credentials.UpdateHashAsync(stored.Account.PublicId, PasswordCredentials.Hash(request.Password), HttpContext.RequestAborted);
         if (tokens.ForAccount(stored.Account) is not { } token)
