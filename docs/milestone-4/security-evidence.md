@@ -1,10 +1,12 @@
 # M4-16 threat model and security evidence
 
-**Issue:** [#112](https://github.com/NewWaveOwl/TravelTracker/issues/112), blocked by #111 (M4-15).
+**Issue:** [#112](https://github.com/NewWaveOwl/TravelTracker/issues/112).
 **Owner:** 5unekku. **Milestone:** Milestone 4: Security & Usability.
 **Recorded:** 2026-11-23 against commit `a4f30f9` (the #111 cross-device picture tests).
 **Updated:** 2026-11-30, see [Update 2026-11-30](#update-2026-11-30) for what changed since the first record. The sections above it are the 2026-11-23 record and are not rewritten.
-**Status:** the threat model and test evidence below are recorded from the code and from one local run. The delivery steps and the review record are not complete. Open items are listed at the end; none of them is claimed as resolved.
+**Current status (2026-12-03).** The earlier snapshots below preserve the observations from their dates. The cross-device dependency [#111](https://github.com/NewWaveOwl/TravelTracker/issues/111) closed through [PR #140](https://github.com/NewWaveOwl/TravelTracker/pull/140), merged at `7382c77`. ChristelEdee approved it. NewWaveOwl requested changes and subsequently approved. The current access and identity contracts are in [authentication](../authentication.md) and [the Users API documentation](../api.md#users-contracts). [Security monitoring](../security-monitoring.md) covers the new audit entries and Azure alert setup.
+
+`IndependentDeviceReadsPrivatePictureAfterRestartAndAnInvalidReplacement` exercises the production Users HTTP routes, real signed tokens and isolated PostgreSQL. It starts a second application host on the same database with an independent test signing key, checks that the second owner's session still reads the saved image, and verifies `image/png`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`. An anonymous request receives `401`, another account's `/me/picture` receives `404`, and an invalid replacement leaves the original bytes intact. `SecondDeviceWithItsOwnTokenReadsTheReplacedPicture` also exercises separate signed HTTP clients without a restart.
 
 Identity is built in. The Users API stores a PBKDF2 hash per account in its own PostgreSQL database and signs ES256 access tokens. Other APIs are resource servers that verify those tokens with one configured public key. No external identity provider is used. Supabase is only an optional PostgreSQL host. Details are in [authentication](../authentication.md) and [api](../api.md).
 
