@@ -36,8 +36,11 @@ public static class BearerAuthenticationExtensions
                 "Bearer Provider must be Local or Supabase.")
             .Validate(settings => !string.IsNullOrWhiteSpace(settings.Issuer), "Bearer Issuer is required.")
             .Validate(settings => !string.IsNullOrWhiteSpace(settings.Audience), "Bearer Audience is required.")
-            .Validate(settings => settings.Provider != BearerSettings.LocalProvider || ParsePublicKey(settings.PublicKey) is not null,
+            .Validate(settings => settings.Provider != BearerSettings.LocalProvider || ParsePublicKey(settings.PublicKey).HasValue,
                 "Bearer PublicKey must be a PEM-encoded ECDSA public key. Set Authentication:Bearer:PublicKey.")
+            .Validate(settings => settings.Provider != BearerSettings.LocalProvider ||
+                settings.AdditionalPublicKeys is { Length: <= 2 } && settings.AdditionalPublicKeys.All(pem => ParsePublicKey(pem).HasValue),
+                "Bearer AdditionalPublicKeys must contain at most two PEM-encoded ECDSA public keys.")
             .Validate(settings => settings.Provider != BearerSettings.SupabaseProvider || IsSupabaseIssuer(settings),
                 "Supabase Authority and Issuer must identify the same HTTPS /auth/v1 issuer, without a trailing slash on Issuer.")
             .Validate(settings => !string.IsNullOrWhiteSpace(settings.ScopeClaimType), "Bearer ScopeClaimType is required.")
@@ -72,7 +75,8 @@ public static class BearerAuthenticationExtensions
                 }
                 options.TokenValidationParameters = new TokenValidationParameters
                 {
-                    IssuerSigningKeys = supabase ? null : [new ECDsaSecurityKey(ParsePublicKey(bearer.PublicKey))],
+                    IssuerSigningKeys = supabase ? null : new[] { bearer.PublicKey }.Concat(bearer.AdditionalPublicKeys)
+                        .Select(pem => new ECDsaSecurityKey(ECDsa.Create(ParsePublicKey(pem)!.Value))).ToArray(),
                     IssuerValidator = supabase
                         ? (issuer, _, _) => string.Equals(issuer, bearer.Issuer, StringComparison.Ordinal)
                             ? issuer : throw new SecurityTokenInvalidIssuerException("Unexpected issuer.")
@@ -186,14 +190,18 @@ public static class BearerAuthenticationExtensions
      * @param pem The configured key.
      * @return The key, or null when it is blank or not an ECDSA public key.
      */
-    private static ECDsa? ParsePublicKey(string pem)
+    private static ECParameters? ParsePublicKey(string pem)
     {
         if (string.IsNullOrWhiteSpace(pem)) return null;
+        var trimmed = pem.Trim();
+        if (!PemEncoding.TryFind(trimmed, out var fields) || trimmed[fields.Location] != trimmed || trimmed[fields.Label] != "PUBLIC KEY")
+            return null;
         try
         {
-            var key = ECDsa.Create();
-            key.ImportFromPem(pem);
-            return key;
+            using var key = ECDsa.Create();
+            var encoded = Convert.FromBase64String(trimmed[fields.Base64Data]);
+            key.ImportSubjectPublicKeyInfo(encoded, out var bytesRead);
+            return bytesRead == encoded.Length ? key.ExportParameters(false) : null;
         }
         catch (Exception exception) when (exception is CryptographicException or ArgumentException)
         {
