@@ -6,7 +6,7 @@ namespace TravelTracker.Frontend.Features.Users;
 public sealed class PasswordChangeModel
 {
     /** Shortest accepted password, in characters. */
-    public const int MinimumLength = 6;
+    public const int MinimumLength = 12;
 
     /** Longest accepted password, in characters. */
     public const int MaximumLength = 128;
@@ -15,7 +15,7 @@ public sealed class PasswordChangeModel
     public string CurrentPassword { get; set; } = "";
 
     [Required(ErrorMessage = "Enter a new password.")]
-    [StringLength(MaximumLength, MinimumLength = MinimumLength, ErrorMessage = "Use 6 to 128 characters for the new password.")]
+    [StringLength(MaximumLength, MinimumLength = MinimumLength, ErrorMessage = "Use 12 to 128 characters for the new password.")]
     public string NewPassword { get; set; } = "";
 
     [Required(ErrorMessage = "Confirm the new password.")]

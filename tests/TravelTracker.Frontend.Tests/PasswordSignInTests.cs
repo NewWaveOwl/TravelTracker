@@ -81,7 +81,7 @@ public sealed class PasswordSignInTests
 
     [Theory]
     [InlineData("fixture-password", "different-password")]
-    [InlineData("short", "short")]
+    [InlineData("abcdefghijk", "abcdefghijk")]
     public async Task RegistrationChecksPasswordsLocallyBeforeCallingUsers(string password, string confirmation)
     {
         using var host = new FrontendFactory();

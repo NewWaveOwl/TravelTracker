@@ -33,7 +33,7 @@ else
         }
         else if (Error is not null)
         {
-            <p role="alert">@(Register ? "Registration could not be completed. Check your username (3 to 32 letters, numbers, periods, underscores or hyphens) and matching passwords (at least 6 characters), or try signing in if you already have an account." : "Sign-in failed. Check your username and password.")</p>
+            <p role="alert">@(Register ? "Registration could not be completed. Check your username (3 to 32 letters, numbers, periods, underscores or hyphens) and matching passwords (at least 12 characters), or try signing in if you already have an account." : "Sign-in failed. Check your username and password.")</p>
         }
         @if (Message == "confirmation")
         {
@@ -84,5 +84,5 @@ else
     [SupplyParameterFromQuery(Name = "message")] public string? Message { get; set; }
     bool Register => Mode == "register";
     bool Supabase => Setup.Supabase is not null;
-    string MinimumPasswordLength => Supabase ? "8" : "6";
+    string MinimumPasswordLength => Supabase ? "8" : TravelTracker.Frontend.Features.Users.PasswordChangeModel.MinimumLength.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

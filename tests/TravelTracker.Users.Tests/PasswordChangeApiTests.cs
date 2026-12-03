@@ -67,11 +67,11 @@ public sealed class PasswordChangeApiTests
     }
 
     [Theory]
-    [InlineData(5, HttpStatusCode.BadRequest)]
-    [InlineData(6, HttpStatusCode.NoContent)]
+    [InlineData(11, HttpStatusCode.BadRequest)]
+    [InlineData(12, HttpStatusCode.NoContent)]
     [InlineData(128, HttpStatusCode.NoContent)]
     [InlineData(129, HttpStatusCode.BadRequest)]
-    public async Task NewPasswordFollowsTheSixToOneHundredTwentyEightCharacterRule(int length, HttpStatusCode expected)
+    public async Task NewPasswordFollowsTheTwelveToOneHundredTwentyEightCharacterRule(int length, HttpStatusCode expected)
     {
         using var app = SeededApp();
         using var client = app.Browser(app.Token(subject: Subject, scope: Writer));

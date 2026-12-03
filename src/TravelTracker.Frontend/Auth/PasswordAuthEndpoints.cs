@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.RateLimiting;
+using TravelTracker.Frontend.Features.Users;
 
 namespace TravelTracker.Frontend.Auth;
 
@@ -114,7 +115,7 @@ public static class PasswordAuthEndpoints
         var form = await context.Request.ReadFormAsync(context.RequestAborted);
         var username = form["username"].ToString().Trim();
         var password = form["password"].ToString();
-        if (!ValidCredentials(username, password) || password.Length < 6 || password != form["passwordConfirmation"].ToString())
+        if (!ValidCredentials(username, password) || password.Length < PasswordChangeModel.MinimumLength || password != form["passwordConfirmation"].ToString())
             return Results.Redirect("/sign-in?mode=register&error=registration");
         try
         {
