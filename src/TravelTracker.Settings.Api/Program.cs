@@ -66,6 +66,7 @@ public class SettingsProgram
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
         var app = builder.Build();
+        app.UseApiHttpSecurity();
         if (app.Environment.IsProduction())
             builder.RequireDatabaseConnection("Settings");
         builder.ValidateUsersDependency();

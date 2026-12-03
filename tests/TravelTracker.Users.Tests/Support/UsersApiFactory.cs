@@ -45,12 +45,14 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
     public MemoryCredentialRepository Credentials { get; } = WithAdministratorLogin();
     public UsersLogCapture Logs { get; } = new();
     public string ConfiguredSecret { get; set; } = Secret;
+    public string? BootstrapMfaSeed { get; set; } = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     /** Runs the host with Supabase as the identity provider instead of the built-in password sign-in. */
     public bool Supabase { get; init; }
     /** The Supabase Auth user endpoint, used to confirm the email behind a token when Supabase is the provider. */
     internal SupabaseIdentityHandler Identity { get; } = new();
     string TokenIssuer => Supabase ? SupabaseIssuer : Issuer;
     public string? ProfileDatabaseConnection { get; init; }
+    public bool EnableLocalTokenIssuance { get; init; }
     public IInterceptor? ProfileSaveInterceptor { get; init; }
 
     static MemoryCredentialRepository WithAdministratorLogin()
@@ -72,6 +74,7 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
         {
             ["ConnectionStrings:Users"] = ProfileDatabaseConnection ?? "Host=unused.test;Database=unused",
             ["Authentication:Bearer:PublicKey"] = signingKey.ExportSubjectPublicKeyInfoPem(),
+            ["Authentication:Issuer:PrivateKey"] = EnableLocalTokenIssuance ? signingKey.ExportPkcs8PrivateKeyPem() : null,
             ["Authentication:Bearer:ValidAlgorithms:0"] = "RS256",
             ["Authentication:Bearer:Provider"] = Supabase ? "Supabase" : "Local",
             ["Authentication:Bearer:Authority"] = Supabase ? SupabaseIssuer : "",
@@ -83,6 +86,7 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
             ["Bootstrap:Email"] = Email,
             ["Bootstrap:Issuer"] = TokenIssuer,
             ["Bootstrap:Secret"] = ConfiguredSecret,
+            [$"Authentication:AdminMfa:Secrets:{Credentials.For(Username)?.Account.PublicId:N}"] = BootstrapMfaSeed,
             ["UsersAccess:ServiceToken"] = ServiceToken,
             ["UsersAccess:AllowedServiceSubjects:0"] = ServiceSubject,
         }));
@@ -106,6 +110,11 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
             }
             services.RemoveAll<ICredentialRepository>();
             services.AddSingleton<ICredentialRepository>(Credentials);
+            if (ProfileDatabaseConnection is null)
+            {
+                services.RemoveAll<ILoginThrottleStore>();
+                services.AddSingleton<ILoginThrottleStore, MemoryLoginThrottleStore>();
+            }
             services.AddHttpClient<VerifiedIdentityClient>().ConfigurePrimaryHttpMessageHandler(() => Identity);
             services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
             {
@@ -124,7 +133,7 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
      * @param scope Granted scope.
      * @return Signed test-only bearer token.
      */
-    public string Token(string? failure = null, string subject = "admin-subject", string scope = "catalogue.read users.read users.admin", string? role = null)
+    public string Token(string? failure = null, string subject = "admin-subject", string scope = "catalogue.read users.read users.admin", string? role = null, string? assurance = "aal2")
     {
         if (failure == "malformed") return "M4_TOKEN_SENTINEL_malformed";
         using var other = RSA.Create(2048);
@@ -132,6 +141,7 @@ public sealed class UsersApiFactory : WebApplicationFactory<UsersProgram>
         var claims = new List<Claim> { new("scope", scope) };
         if (failure != "missing-sub") claims.Add(new("sub", failure == "empty-sub" ? " " : subject));
         if (role is not null) claims.Add(new Claim("role", role));
+        if (assurance is not null) claims.Add(new Claim("aal", assurance));
         var expires = failure == "no-expiry" ? (DateTime?)null : failure == "expired" ? now.AddMinutes(-1) : now.AddMinutes(failure == "future" ? 15 : 5);
         var notBefore = failure == "future" ? now.AddMinutes(5) : now.AddMinutes(-10);
         return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(

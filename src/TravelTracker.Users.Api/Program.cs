@@ -1,9 +1,12 @@
 using TravelTracker.Security.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 using System.Security.Claims;
+using System.Threading.RateLimiting;
 using TravelTracker.Security.Authentication;
+using TravelTracker.Users.Api.Controllers;
 using TravelTracker.Users.Api.Services;
 using TravelTracker.Users.Data;
 using TravelTracker.Users.Data.Repositories;
@@ -24,6 +27,17 @@ public class UsersProgram
         builder.AddServiceDefaults();
         builder.AddDatabaseReadiness("Users");
         builder.Services.AddControllers();
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy(AuthController.CredentialRateLimit, context => RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 120,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                }));
+        });
         builder.Services.AddApiBearerAuthentication(builder.Configuration);
         // lazy so late configuration overrides are honored; read once, not per request
         var allowedServiceSubjects = new Lazy<HashSet<string?>>(() => builder.Configuration.GetSection("UsersAccess:AllowedServiceSubjects")
@@ -35,6 +49,7 @@ public class UsersProgram
             foreach (var scope in new[] { ScopePolicies.UsersRead, ScopePolicies.UsersWrite, ScopePolicies.UsersAccess, ScopePolicies.UsersAdmin })
                 options.AddPolicy(scope, policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
                     ScopePolicies.HasScope(context.User, settings.Value.ScopeClaimType, scope) &&
+                    (scope != ScopePolicies.UsersAdmin || ScopePolicies.HasAdministrativeAssurance(context.User)) &&
                     (scope != ScopePolicies.UsersAccess ||
                         context.User.FindFirstValue("sub") is { } subject && allowedServiceSubjects.Value.Contains(subject))));
         });
@@ -46,15 +61,19 @@ public class UsersProgram
             TravelTracker.Users.Data.Repositories.Profile.UserRepository>();
         builder.Services.AddScoped<TravelTracker.Users.Data.Repositories.Credentials.ICredentialRepository,
             TravelTracker.Users.Data.Repositories.Credentials.CredentialRepository>();
+        builder.Services.AddScoped<TravelTracker.Users.Data.Repositories.Credentials.ILoginThrottleStore,
+            TravelTracker.Users.Data.Repositories.Credentials.PostgresLoginThrottleStore>();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<TokenIssuer>();
-        builder.Services.AddSingleton<LoginThrottle>();
+        builder.Services.AddScoped<LoginThrottle>();
+        builder.Services.AddScoped<AdministratorMfa>();
         builder.Services.AddScoped<UserProfileService>();
         builder.Services.AddScoped<BootstrapService>();
         builder.Services.AddHttpClient<VerifiedIdentityClient>(client => client.Timeout = TimeSpan.FromSeconds(5))
             .RemoveAllLoggers()
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         var app = builder.Build();
+        app.UseApiHttpSecurity();
         if (app.Environment.IsProduction())
             builder.RequireDatabaseConnection("Users");
         app.Logger.LogInformation("Users host starting; AuthProvider={AuthProvider}, ApplyMigrations={ApplyMigrations}, AllowedServiceSubjects={ServiceSubjectCount}, Bootstrap configured={BootstrapConfigured}, ServiceToken configured={ServiceTokenConfigured}.",
@@ -93,6 +112,8 @@ public class UsersProgram
                 }
             }
         });
+        app.UseRouting();
+        app.UseRateLimiter();
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();

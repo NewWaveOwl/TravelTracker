@@ -23,11 +23,11 @@ public sealed class PasswordChangeModelTests
     }
 
     [Theory]
-    [InlineData(5, false)]
-    [InlineData(6, true)]
+    [InlineData(11, false)]
+    [InlineData(12, true)]
     [InlineData(128, true)]
     [InlineData(129, false)]
-    public void NewPasswordFollowsTheSixToOneHundredTwentyEightRule(int length, bool accepted)
+    public void NewPasswordFollowsTheTwelveToOneHundredTwentyEightRule(int length, bool accepted)
     {
         var password = new string('x', length);
         var model = new PasswordChangeModel { CurrentPassword = "current", NewPassword = password, ConfirmPassword = password };
@@ -38,7 +38,7 @@ public sealed class PasswordChangeModelTests
     [Fact]
     public void ConfirmationMustMatchTheNewPassword()
     {
-        var model = new PasswordChangeModel { CurrentPassword = "current", NewPassword = "new secret", ConfirmPassword = "new secre" };
+        var model = new PasswordChangeModel { CurrentPassword = "current", NewPassword = "new secret password", ConfirmPassword = "new secret passwor" };
 
         Assert.Contains("The new password and its confirmation do not match.", Errors(model));
     }

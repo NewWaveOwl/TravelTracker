@@ -41,12 +41,55 @@ public sealed class CredentialPersistenceTests
     }
 
     [Fact]
+    public async Task ARecoveryCodeCanBeConsumedOnlyOnceAcrossConcurrentWrites()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var repository = Repository(database);
+        var account = (await repository.RegisterAsync(Issuer, "ada", "old", DateTimeOffset.UtcNow, default))!;
+        var credential = (await repository.FindAsync("ada", default))!;
+        Assert.True(await repository.TrySetRecoveryCodeAsync(credential, "digest", default));
+        credential = (await repository.FindAsync("ada", default))!;
+
+        var results = await Task.WhenAll(repository.TryRecoverAsync(credential, "first", default),
+            repository.TryRecoverAsync(credential, "second", default));
+
+        Assert.Single(results, succeeded => succeeded);
+        var saved = (await repository.FindAsync("ada", default))!;
+        Assert.Equal(results[0] ? "first" : "second", saved.PasswordHash);
+        Assert.Null(saved.RecoveryCodeDigest);
+        Assert.False(await repository.TryUpdateHashAsync(account.PublicId, "old", "late rehash", default));
+    }
+
+    [Fact]
+    public async Task OnlyOneReplicaCanConsumeAnAdministratorTimeStep()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        var repository = Repository(database);
+        var account = (await repository.RegisterAsync(Issuer, "ada", "old", DateTimeOffset.UtcNow, default))!;
+
+        await using (var context = database.Context())
+        {
+            await context.Database.ExecuteSqlAsync($"""
+                UPDATE "UserAccounts" SET "Role" = 'administrator' WHERE "UserId" = {account.PublicId}
+                """);
+        }
+        var credential = (await repository.FindAsync("ada", default))!;
+
+        var sameStep = await Task.WhenAll(repository.TryUseAdministratorOtpAsync(credential, 100, default),
+            repository.TryUseAdministratorOtpAsync(credential, 100, default));
+
+        Assert.Single(sameStep, succeeded => succeeded);
+        Assert.False(await repository.TryUseAdministratorOtpAsync(credential, 99, default));
+        Assert.True(await repository.TryUseAdministratorOtpAsync(credential, 101, default));
+    }
+
+    [Fact]
     public async Task UpdateHashReplacesOnlyTheHashAndAccountsWithoutAPasswordAreNotFound()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();
         var repository = Repository(database);
         var account = await repository.RegisterAsync(Issuer, "ada", "old", DateTimeOffset.UtcNow, default);
-        await repository.UpdateHashAsync(account!.PublicId, "new", default);
+        Assert.True(await repository.TryUpdateHashAsync(account!.PublicId, "old", "new", default));
         Assert.Equal("new", (await repository.FindAsync("ada", default))!.PasswordHash);
         Assert.Null(await repository.FindAsync("nobody", default));
     }

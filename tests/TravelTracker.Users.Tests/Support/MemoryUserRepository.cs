@@ -53,7 +53,8 @@ public sealed class MemoryUserRepository : IUserRepository, ProfileRepository
         return Task.FromResult(AdministratorListResult);
     }
 
-    public Task<UserRoleChangeResult> ChangeRoleAsync(string actorIssuer, string actorSubject, Guid targetId, string role, string expectedRole, string reason, CancellationToken cancellationToken)
+    public Task<UserRoleChangeResult> ChangeRoleAsync(string actorIssuer, string actorSubject, Guid targetId, string role,
+        string expectedRole, string reason, CancellationToken cancellationToken, Func<Guid, bool>? hasLocalMfa = null)
     {
         RoleChangeRequest = (actorIssuer, actorSubject, targetId, role, expectedRole, reason);
         RoleChangeCalls++;

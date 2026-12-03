@@ -1,4 +1,7 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace TravelTracker.Security.Hosting;
@@ -21,6 +24,9 @@ public static class ApiHostBuilder
             Args = args,
             ContentRootPath = AppContext.BaseDirectory
         });
+        builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+        builder.Services.AddHttpsRedirection(options =>
+            options.HttpsPort = builder.Configuration.GetValue<int?>("HTTPS_PORT") ?? 443);
         // API handlers record failure categories. Provider exception text can carry database or submitted values.
         builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None)
             .AddFilter("Npgsql", LogLevel.None)

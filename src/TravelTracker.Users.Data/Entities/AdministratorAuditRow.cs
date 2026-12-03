@@ -1,6 +1,6 @@
 namespace TravelTracker.Users.Data.Entities;
 
-/** Durable administrator audit for bootstrap creations and role changes; no credentials or bootstrap secret are stored. */
+/** Durable Users audit for bootstrap, role changes and self-service profile operations. */
 internal sealed class AdministratorAuditRow
 {
     public Guid AuditId { get; set; }

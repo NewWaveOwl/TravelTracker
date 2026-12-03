@@ -9,9 +9,11 @@ namespace TravelTracker.Users.Data.Repositories.Profile;
 /**
  * Persists profile operations against the Users-owned PostgreSQL account table.
  * @param factory Creates contexts for the Users database.
+ * @param timeProvider Supplies the time for picture audit records.
  */
-public sealed class UserRepository(IDbContextFactory<UsersDbContext> factory) : IUserRepository
+public sealed class UserRepository(IDbContextFactory<UsersDbContext> factory, TimeProvider? timeProvider = null) : IUserRepository
 {
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
     /** Allocates internal keys for new account rows while the caller holds the provisioning lock. */
     private static readonly EntityIdGenerator IdGenerator = new();
 
@@ -42,6 +44,7 @@ public sealed class UserRepository(IDbContextFactory<UsersDbContext> factory) : 
         else
             record.Picture.Content = picture;
         record.ConcurrencyToken = Guid.NewGuid();
+        RecordProfileAudit(database, record.PublicId, "picture.replaced", "Self-service picture replacement", clock.GetUtcNow());
         try
         {
             await database.SaveChangesAsync(cancellationToken);
@@ -149,9 +152,22 @@ public sealed class UserRepository(IDbContextFactory<UsersDbContext> factory) : 
         if (addressSpecified) record.Address = address;
         record.UpdatedAt = ToPersistedUtc(updatedAt);
         record.ConcurrencyToken = Guid.NewGuid();
+        RecordProfileAudit(database, record.PublicId, "profile.updated", "Self-service profile update", updatedAt);
         await database.SaveChangesAsync(cancellationToken);
         return ToAccount(record);
     }
+
+    // Save the audit row in the same transaction as the mutation. The actor and target are the same owner.
+    private static void RecordProfileAudit(UsersDbContext database, Guid owner, string action, string reason, DateTimeOffset recordedAt) =>
+        database.AdministratorAudit.Add(new AdministratorAuditRow
+        {
+            AuditId = Guid.CreateVersion7(),
+            UserId = owner,
+            ActorUserId = owner,
+            Action = action,
+            Reason = reason,
+            RecordedAt = ToPersistedUtc(recordedAt),
+        });
 
     /**
      * Restores the domain account without exposing internal keys or concurrency tokens.

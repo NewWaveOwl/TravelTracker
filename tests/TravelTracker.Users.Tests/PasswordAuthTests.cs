@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using TravelTracker.Users.Api.Services;
@@ -21,11 +22,18 @@ public sealed class PasswordAuthTests : IDisposable
     readonly UsersApiFactory factory = new();
     MemoryCredentialRepository store => factory.Credentials;
 
-    HttpClient Client(bool keyConfigured = true) => factory.WithWebHostBuilder(builder =>
+    HttpClient Client(bool keyConfigured = true, Guid? administratorId = null) => factory.WithWebHostBuilder(builder =>
     {
         if (keyConfigured)
-            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["Authentication:Issuer:PrivateKey"] = key.ExportPkcs8PrivateKeyPem() }));
+            builder.ConfigureAppConfiguration((_, config) =>
+            {
+                var settings = new Dictionary<string, string?> { ["Authentication:Issuer:PrivateKey"] = key.ExportPkcs8PrivateKeyPem() };
+                if (administratorId is { } id)
+                    settings[$"Authentication:AdminMfa:Secrets:{id:N}"] = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+                config.AddInMemoryCollection(settings);
+            });
+        if (administratorId is not null)
+            builder.ConfigureServices(services => services.AddSingleton<TimeProvider, TotpTestClock>());
     }).CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
 
     static async Task<JsonElement> Body(HttpResponseMessage response) => (await response.Content.ReadFromJsonAsync<JsonElement>())!;
@@ -35,7 +43,7 @@ public sealed class PasswordAuthTests : IDisposable
     {
         using var client = Client();
         var registered = await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "Ada", password = "correct horse" });
-        Assert.Equal(HttpStatusCode.Created, registered.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, registered.StatusCode);
         var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "ada", password = "correct horse" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
 
@@ -57,21 +65,51 @@ public sealed class PasswordAuthTests : IDisposable
     [InlineData(UserRole.Administrator, true)]
     public async Task OnlyAdministratorsReceiveTheUsersAdminScope(UserRole role, bool expected)
     {
-        using var client = Client();
-        await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "scoped", password = "correct horse" });
+        store.Seed("scoped", UsersApiFactory.Issuer, "scoped", PasswordCredentials.Hash("correct horse"));
         store.SetRole("scoped", role);
+        using var client = Client(administratorId: store.For("scoped").Account.PublicId);
 
-        var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "scoped", password = "correct horse" });
+        using var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "scoped", password = "correct horse", authenticatorCode = "287082" });
 
-        var scopes = new JsonWebTokenHandler().ReadJsonWebToken((await Body(login)).GetProperty("accessToken").GetString()).GetClaim("scope").Value.Split(' ');
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
+        var token = new JsonWebTokenHandler().ReadJsonWebToken((await Body(login)).GetProperty("accessToken").GetString());
+        var scopes = token.GetClaim("scope").Value.Split(' ');
         Assert.Equal(expected, scopes.Contains("users.admin"));
+        Assert.Equal(expected ? "aal2" : "aal1", token.GetClaim("aal").Value);
         Assert.Contains("users.write", scopes);
     }
 
+    [Fact]
+    public async Task AdministratorNeedsAnEnrolledFactorAndCannotReplayAnAcceptedCode()
+    {
+        const string username = "administrator";
+        const string password = "correct horse";
+        store.Seed(username, UsersApiFactory.Issuer, username, PasswordCredentials.Hash(password));
+        store.SetRole(username, UserRole.Administrator);
+        using var unconfigured = Client();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await unconfigured.PostAsJsonAsync("/api/v1/auth/login",
+            new { username, password, authenticatorCode = "287082" })).StatusCode);
+
+        using var client = Client(administratorId: store.For(username).Account.PublicId);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/auth/login", new { username, password })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/auth/login",
+            new { username, password, authenticatorCode = "000000" })).StatusCode);
+
+        // RFC 6238's SHA-1 example at 59 seconds yields 94287082 (287082 for a six-digit authenticator).
+        var valid = new { username, password, authenticatorCode = "287082" };
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/v1/auth/login", valid)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/auth/login", valid)).StatusCode);
+    }
+
+    private sealed class TotpTestClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.FromUnixTimeSeconds(59);
+    }
+
     [Theory]
-    [InlineData("abcde", HttpStatusCode.BadRequest)]
-    [InlineData("abcdef", HttpStatusCode.Created)]
-    public async Task Register_RequiresOnlyAMinimumPasswordLengthOfSix(string password, HttpStatusCode expected)
+    [InlineData("abcdefghijk", HttpStatusCode.BadRequest)]
+    [InlineData("abcdefghijkl", HttpStatusCode.NoContent)]
+    public async Task Register_RequiresOnlyAMinimumPasswordLengthOfTwelve(string password, HttpStatusCode expected)
     {
         using var client = Client();
         Assert.Equal(expected, (await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "bob", password })).StatusCode);
@@ -87,9 +125,9 @@ public sealed class PasswordAuthTests : IDisposable
         Assert.Equal(1u << 18, Iterations(store.For("ada").PasswordHash));
 
         // the framework default is 100,000, which is what hashes made before the count was raised carry
-        store.Seed("old", UsersApiFactory.Issuer, "old", new PasswordHasher<object>().HashPassword(new object(), "correct horse"));
+        store.Seed("old", UsersApiFactory.Issuer, "old", new PasswordHasher<object>().HashPassword(new object(), "oldpwd"));
         Assert.Equal(100_000u, Iterations(store.For("old").PasswordHash));
-        var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "old", password = "correct horse" });
+        var login = await client.PostAsJsonAsync("/api/v1/auth/login", new { username = "old", password = "oldpwd" });
         Assert.Equal(HttpStatusCode.OK, login.StatusCode);
         Assert.Equal(1u << 18, Iterations(store.For("old").PasswordHash));
     }
@@ -135,12 +173,26 @@ public sealed class PasswordAuthTests : IDisposable
     }
 
     [Fact]
-    public async Task Register_RefusesDuplicateAndWeakInput()
+    public async Task Register_ExistingAndNewUsernamesReturnTheSameEmptyResponse()
     {
         using var client = Client();
-        var first = new { username = "ada", password = "correct horse" };
-        await client.PostAsJsonAsync("/api/v1/auth/register", first);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync("/api/v1/auth/register", first)).StatusCode);
+        var created = await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "ada", password = "correct horse" });
+        var stored = store.For("ada");
+        var duplicate = await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "ADA", password = "different password" });
+
+        Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
+        Assert.Equal(created.StatusCode, duplicate.StatusCode);
+        Assert.True(created.Headers.CacheControl?.NoStore);
+        Assert.True(duplicate.Headers.CacheControl?.NoStore);
+        Assert.Empty(await created.Content.ReadAsByteArrayAsync());
+        Assert.Empty(await duplicate.Content.ReadAsByteArrayAsync());
+        Assert.Equal(stored, store.For("ada"));
+    }
+
+    [Fact]
+    public async Task Register_RefusesMalformedInput()
+    {
+        using var client = Client();
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "not a valid name", password = "correct horse" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/v1/auth/register", new { username = "bob", password = "short" })).StatusCode);
     }

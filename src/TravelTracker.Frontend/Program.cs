@@ -63,6 +63,9 @@ else
     // no schemes registered: every request stays anonymous and navigation keeps working
     builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
+if (!builder.Environment.IsDevelopment())
+    builder.Services.AddHttpsRedirection(options =>
+        options.HttpsPort = builder.Configuration.GetValue<int?>("HTTPS_PORT") ?? 443);
 
 var app = builder.Build();
 

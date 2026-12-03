@@ -27,7 +27,9 @@ public sealed class BearerSecurityOperationFilter : IOperationFilter
         operation.Responses.TryAdd("403", new OpenApiResponse { Description = "Required permission is missing." });
         var policies = metadata.OfType<IAuthorizeData>().Select(data => data.Policy)
             .Where(policy => !string.IsNullOrWhiteSpace(policy)).Distinct().ToArray();
-        if (policies.Length == 0) policies = [ScopePolicies.CatalogueRead];
-        operation.Description = $"{operation.Description} Required permission: {string.Join(", ", policies)}.".Trim();
+        var authorization = policies.Length == 0
+            ? "Access denied until an explicit authorization policy is configured."
+            : $"Required permission: {string.Join(", ", policies)}.";
+        operation.Description = $"{operation.Description} {authorization}".Trim();
     }
 }

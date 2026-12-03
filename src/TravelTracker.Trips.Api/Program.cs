@@ -80,6 +80,7 @@ public class TripsProgram
         var app = builder.Build();
         if (app.Environment.IsProduction())
             builder.RequireDatabaseConnection("Trips");
+        app.UseApiHttpSecurity();
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
             ExceptionHandler = TripExceptionHandler.HandleAsync,
