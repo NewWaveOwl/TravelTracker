@@ -77,8 +77,9 @@ public sealed class AuthController(ICredentialRepository credentials, TokenIssue
             return Results.Unauthorized();
         }
         throttle.Reset(request.Username);
-        if (result == PasswordVerificationResult.SuccessRehashNeeded)
-            await credentials.UpdateHashAsync(stored.Account.PublicId, PasswordCredentials.Hash(request.Password), HttpContext.RequestAborted);
+        if (stored.Account.Status == UserStatus.Active && result == PasswordVerificationResult.SuccessRehashNeeded &&
+            !await credentials.TryUpdateHashAsync(stored.Account.PublicId, stored.PasswordHash, PasswordCredentials.Hash(request.Password), HttpContext.RequestAborted))
+            return Results.Unauthorized();
         if (tokens.ForAccount(stored.Account) is not { } token)
         {
             logger.LogWarning("Sign-in refused: the account is {Status}.", stored.Account.Status);

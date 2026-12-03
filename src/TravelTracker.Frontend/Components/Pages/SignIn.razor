@@ -47,6 +47,10 @@ else
         {
             <p role="status">Registration received. Sign in with your username and password.</p>
         }
+        else if (Message == "password-reset" && !Supabase)
+        {
+            <p role="status">Your password changed. Sign in with the new password.</p>
+        }
         <form method="post" action="@(Register ? "/auth/register" : "/auth/login")">
             <AntiforgeryToken />
             <div class="profile-field">
@@ -75,7 +79,14 @@ else
             <button type="submit">@(Register ? "Create account" : "Sign in")</button>
         </form>
         <p><a href="@(Register ? "/sign-in" : "/sign-in?mode=register")">@(Register ? "Already have an account? Sign in" : "Create an account")</a></p>
-        <p class="auth-recovery">Need to reset your password? Contact the project administrator for account recovery.</p>
+        @if (Supabase)
+        {
+            <p class="auth-recovery">Need to reset your password? Contact the project administrator for account recovery.</p>
+        }
+        else
+        {
+            <p><a href="/reset-password">Reset your password</a></p>
+        }
         <p><a href="/">Back to TravelTracker</a></p>
     </section>
 }

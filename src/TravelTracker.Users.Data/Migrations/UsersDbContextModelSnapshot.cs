@@ -13,11 +13,13 @@ namespace TravelTracker.Users.Data.Migrations
     [DbContext(typeof(UsersDbContext))]
     partial class UsersDbContextModelSnapshot : ModelSnapshot
     {
+        public override string LastMigrationId => "20261203172229_PasswordRecoveryCode";
+
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.14")
+                .HasAnnotation("ProductVersion", "11.0.0")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -126,6 +128,9 @@ namespace TravelTracker.Users.Data.Migrations
                     b.Property<Guid>("PublicId")
                         .HasColumnType("uuid")
                         .HasColumnName("UserId");
+
+                    b.Property<string>("RecoveryCodeDigest")
+                        .HasColumnType("text");
 
                     b.Property<string>("Role")
                         .IsRequired()

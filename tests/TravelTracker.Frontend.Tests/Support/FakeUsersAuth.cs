@@ -19,6 +19,7 @@ public sealed class FakeUsersAuth(TimeProvider clock) : HttpMessageHandler
     public bool Unreachable { get; set; }
     public int LoginRequests { get; private set; }
     public int RegisterRequests { get; private set; }
+    public int ResetRequests { get; private set; }
     public string? LastUsername { get; private set; }
     public string? LastToken { get; private set; }
 
@@ -29,12 +30,13 @@ public sealed class FakeUsersAuth(TimeProvider clock) : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath;
         if (path == "/api/v1/auth/login") LoginRequests++;
         else if (path == "/api/v1/auth/register") RegisterRequests++;
+        else if (path == "/api/v1/auth/reset-password") ResetRequests++;
         else return new HttpResponseMessage(HttpStatusCode.NotFound);
         var submitted = await request.Content!.ReadFromJsonAsync<Dictionary<string, string>>(cancellationToken);
         LastUsername = submitted!["username"];
         if (Reject is { } status) return new HttpResponseMessage(status) { Content = new StringContent("private-provider-diagnostic") };
 
-        if (path.EndsWith("register")) return new HttpResponseMessage(HttpStatusCode.NoContent);
+        if (path.EndsWith("register") || path.EndsWith("reset-password")) return new HttpResponseMessage(HttpStatusCode.NoContent);
 
         var now = clock.GetUtcNow().UtcDateTime;
         LastToken = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor

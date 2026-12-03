@@ -66,7 +66,7 @@ public sealed class CredentialRepository(IDbContextFactory<UsersDbContext> facto
         var normalized = Normalize(username);
         var record = await database.Accounts.AsNoTracking().SingleOrDefaultAsync(
             item => item.NormalizedUsername == normalized && item.PasswordHash != null, cancellationToken);
-        return record is null ? null : new StoredCredential(ToAccount(record), record.PasswordHash!);
+        return record is null ? null : new StoredCredential(ToAccount(record), record.PasswordHash!, record.RecoveryCodeDigest);
     }
 
     /** @inheritdoc */
@@ -75,16 +75,46 @@ public sealed class CredentialRepository(IDbContextFactory<UsersDbContext> facto
         await using var database = await factory.CreateDbContextAsync(cancellationToken);
         var record = await database.Accounts.AsNoTracking().SingleOrDefaultAsync(
             item => item.Issuer == identity.Issuer && item.Subject == identity.Subject && item.PasswordHash != null, cancellationToken);
-        return record is null ? null : new StoredCredential(ToAccount(record), record.PasswordHash!);
+        return record is null ? null : new StoredCredential(ToAccount(record), record.PasswordHash!, record.RecoveryCodeDigest);
     }
 
     /** @inheritdoc */
-    public async Task UpdateHashAsync(Guid publicId, string passwordHash, CancellationToken cancellationToken)
+    public async Task<bool> TryUpdateHashAsync(Guid publicId, string expectedPasswordHash, string passwordHash, CancellationToken cancellationToken)
     {
         await using var database = await factory.CreateDbContextAsync(cancellationToken);
-        await database.Accounts.Where(item => item.PublicId == publicId)
-            .ExecuteUpdateAsync(set => set.SetProperty(item => item.PasswordHash, passwordHash), cancellationToken);
+        return await database.Accounts.Where(item => item.PublicId == publicId && item.Status == "active" && item.PasswordHash == expectedPasswordHash)
+            .ExecuteUpdateAsync(set => set.SetProperty(item => item.PasswordHash, passwordHash), cancellationToken) == 1;
     }
+
+    /** @inheritdoc */
+    public async Task<bool> TrySetRecoveryCodeAsync(StoredCredential credential, string digest, CancellationToken cancellationToken)
+    {
+        await using var database = await factory.CreateDbContextAsync(cancellationToken);
+        return await CurrentCredential(database, credential)
+            .ExecuteUpdateAsync(set => set.SetProperty(item => item.RecoveryCodeDigest, digest), cancellationToken) == 1;
+    }
+
+    /** @inheritdoc */
+    public async Task<bool> TryRecoverAsync(StoredCredential credential, string passwordHash, CancellationToken cancellationToken)
+    {
+        if (credential.RecoveryCodeDigest is null) return false;
+
+        await using var database = await factory.CreateDbContextAsync(cancellationToken);
+        return await CurrentCredential(database, credential)
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(item => item.PasswordHash, passwordHash)
+                .SetProperty(item => item.RecoveryCodeDigest, (string?)null), cancellationToken) == 1;
+    }
+
+    /**
+     * Selects the active credential only if the password and recovery state have not changed.
+     * @param database Current Users database context.
+     * @param credential The account and credential state the caller verified.
+     * @return A query guarded by the verified credential values.
+     */
+    private static IQueryable<UserRecord> CurrentCredential(UsersDbContext database, StoredCredential credential) =>
+        database.Accounts.Where(item => item.PublicId == credential.Account.PublicId && item.Status == "active" &&
+            item.PasswordHash == credential.PasswordHash && item.RecoveryCodeDigest == credential.RecoveryCodeDigest);
 
     /** Restores the domain account without exposing internal keys or the hash. */
     private static UserAccount ToAccount(UserRecord record) => new(

@@ -40,6 +40,23 @@ public sealed class UsersAuthClient(HttpClient http, ServiceDirectory services, 
         return response.StatusCode == HttpStatusCode.NoContent;
     }
 
+    /**
+     * Submits a one-use recovery code so the Users API can replace the local password.
+     * @param username The account username.
+     * @param recoveryCode The previously saved recovery code.
+     * @param newPassword The replacement password.
+     * @param cancellationToken Cancels the request.
+     * @return Whether the service confirmed the change. Transport and server failures throw.
+     */
+    public async Task<bool> ResetPasswordAsync(string username, string recoveryCode, string newPassword, CancellationToken cancellationToken)
+    {
+        using var response = await http.PostAsJsonAsync(services.ProtectedUrlFor("Users", "/api/v1/auth/reset-password"),
+            new { username, recoveryCode, newPassword }, cancellationToken);
+        if (response.StatusCode == HttpStatusCode.BadRequest) return false;
+        response.EnsureSuccessStatusCode();
+        return response.StatusCode == HttpStatusCode.NoContent;
+    }
+
     private async Task<PasswordSession?> PostSignInAsync(string username, string password, CancellationToken cancellationToken)
     {
         using var response = await http.PostAsJsonAsync(services.ProtectedUrlFor("Users", "/api/v1/auth/login"), new { username, password }, cancellationToken);
