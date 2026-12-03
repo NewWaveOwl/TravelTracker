@@ -6,6 +6,7 @@
     <Project Path="src/TravelTracker.Accommodations.Api/TravelTracker.Accommodations.Api.csproj" />
     <Project Path="src/TravelTracker.Accommodations.Data/TravelTracker.Accommodations.Data.csproj" />
     <Project Path="src/TravelTracker.Accommodations.Domain/TravelTracker.Accommodations.Domain.csproj" />
+    <Project Path="src/TravelTracker.ServiceDefaults/TravelTracker.ServiceDefaults.csproj" />
     <Project Path="src/TravelTracker.Settings.Api/TravelTracker.Settings.Api.csproj" />
     <Project Path="src/TravelTracker.Settings.Data/TravelTracker.Settings.Data.csproj" />
     <Project Path="src/TravelTracker.Settings.Domain/TravelTracker.Settings.Domain.csproj" />
@@ -14,8 +15,8 @@
     <Project Path="src/TravelTracker.Trips.Data/TravelTracker.Trips.Data.csproj" />
     <Project Path="src/TravelTracker.Trips.Domain/TravelTracker.Trips.Domain.csproj" />
     <Project Path="src/TravelTracker.Transport.Api/TravelTracker.Transport.Api.csproj" />
-<Project Path="src/TravelTracker.Transport.Data/TravelTracker.Transport.Data.csproj" />
-<Project Path="src/TravelTracker.Transport.Domain/TravelTracker.Transport.Domain.csproj" />
+    <Project Path="src/TravelTracker.Transport.Data/TravelTracker.Transport.Data.csproj" />
+    <Project Path="src/TravelTracker.Transport.Domain/TravelTracker.Transport.Domain.csproj" />
     <Project Path="src/TravelTracker.Api/TravelTracker.Api.csproj" />
     <Project Path="src/TravelTracker.Data/TravelTracker.Data.csproj" />
     <Project Path="src/TravelTracker.Domain/TravelTracker.Domain.csproj" />

@@ -40,7 +40,7 @@ dotnet dev-certs https --trust
 aspire run
 ```
 
-Open **frontend** from the local dashboard. The AppHost assigns HTTPS ports, starts PostgreSQL with a named volume, initializes the six service databases, and supplies short-lived local authentication. Data survives `aspire stop`. Sign in again after restarting. To enable address lookup, set the AppHost's optional `RoutingUrl` to the external routing backend's HTTPS origin. For local validation, standalone startup and configuration see [the Aspire runbook](docs/aspire.md).
+Open **frontend** from the local dashboard. The AppHost assigns HTTPS ports, starts PostgreSQL with a named volume, initializes the six service databases, and supplies short-lived local authentication. Data survives `aspire stop`. Sign in again after restarting. Local routing defaults to `http://localhost:18088`; to point at a remote routing tunnel instead, set the AppHost's `RoutingUrl` (or `Services__Routing`) to its HTTPS origin. For local validation, standalone startup and configuration see [the Aspire runbook](docs/aspire.md).
 
 ### Existing launcher
 

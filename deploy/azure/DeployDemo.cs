@@ -69,7 +69,6 @@ var repo = Directory.GetCurrentDirectory();
 string? privateDirectory = null;
 try
 {
-    var azure = FindAzure() ?? throw new InvalidOperationException("Install Azure CLI and sign in first.");
     if (!Uri.TryCreate(routingUrlArgument, UriKind.Absolute, out var routingUrl)
         || routingUrl.Scheme != "https" || routingUrl.UserInfo.Length > 0 || routingUrl.Query.Length > 0 || routingUrl.Fragment.Length > 0)
         throw new InvalidOperationException("RoutingUrl must be the credential-free HTTPS base address of the Windows routing API.");
@@ -78,6 +77,23 @@ try
     if (!File.Exists(Path.Combine(repo, "deploy/azure/apps.bicep")))
         throw new InvalidOperationException("Run this script from the repository root.");
 
+    var statePath = Environment.GetEnvironmentVariable("TRAVELTRACKER_DEPLOY_STATE") ?? Path.Combine(repo, ".artifacts/azure/demo-state.json");
+    string? restoredImageTag = null;
+    if (refreshOnly)
+    {
+        if (imageTagArgument is not null)
+            throw new InvalidOperationException("Use either --refresh-only or --image-tag, not both.");
+        if (!File.Exists(statePath))
+            throw new InvalidOperationException($"No saved deployment state at {statePath}; deploy once without --refresh-only first.");
+        using var stateDocument = JsonDocument.Parse(File.ReadAllText(statePath));
+        if (stateDocument.RootElement.TryGetProperty("deploymentMode", out var mode) && mode.GetString() == "aspire")
+            throw new InvalidOperationException("This environment is managed by Aspire; rotate credentials with --aspire-deploy, or pass an explicit --image-tag to roll back.");
+        if (!stateDocument.RootElement.TryGetProperty("imageTag", out var savedTag) || savedTag.GetString() is not { Length: > 0 } parsedTag)
+            throw new InvalidOperationException("Saved deployment state has no imageTag.");
+        restoredImageTag = parsedTag;
+    }
+
+    var azure = FindAzure() ?? throw new InvalidOperationException("Install Azure CLI and sign in first.");
     InvokeAzure(["account", "set", "--subscription", subscription]);
     using var infrastructureDocument = JsonDocument.Parse(InvokeAzure(["deployment", "group", "show", "--resource-group", resourceGroup, "--name", "traveltracker-infrastructure", "--query", "properties.outputs", "--output", "json"]));
     var infrastructure = infrastructureDocument.RootElement;
@@ -91,6 +107,7 @@ try
     var environmentName = Output("environmentName");
     var pullIdentityName = Output("pullIdentityName");
     var subscriptionId = InvokeAzure(["account", "show", "--query", "id", "--output", "tsv"]).Trim();
+    var resourceGroupLocation = InvokeAzure(["group", "show", "--name", resourceGroup, "--query", "location", "--output", "tsv"]).Trim();
     var environmentUrl = $"https://management.azure.com/subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.App/managedEnvironments/{environmentName}?api-version=2026-07-01";
     using var environmentDocument = JsonDocument.Parse(InvokeAzure(["rest", "--method", "get", "--url", environmentUrl, "--query", "{mode:properties.environmentMode,state:properties.provisioningState}", "--output", "json"]));
     if (environmentDocument.RootElement.GetProperty("mode").GetString() != "WorkloadProfiles")
@@ -98,22 +115,23 @@ try
     if (environmentDocument.RootElement.GetProperty("state").GetString() != "Succeeded")
         throw new InvalidOperationException("The Standard environment is not ready yet. Wait for infrastructure provisioning to succeed before entering credentials.");
 
-    var statePath = Path.Combine(repo, ".artifacts/azure/demo-state.json");
     if (useAspire)
     {
-        return await AspireDeployment.RunAsync(config, subscriptionId, resourceGroup, registry, routingUrl,
-            services.Where(service => service != "Frontend"), ReadSecret, switches.Contains("--aspire-check"));
+        var checkOnly = switches.Contains("--aspire-check");
+        var exitCode = await AspireDeployment.RunAsync(config, subscriptionId, resourceGroup, resourceGroupLocation, registry, routingUrl,
+            services.Where(service => service != "Frontend"), ReadSecret, checkOnly);
+        if (exitCode == 0 && !checkOnly)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(statePath)!);
+            File.WriteAllText(statePath, JsonSerializer.Serialize(new { deploymentMode = "aspire", updatedAt = DateTime.UtcNow.ToString("O") }));
+        }
+        return exitCode;
     }
 
     string imageTag;
     if (refreshOnly)
     {
-        if (imageTagArgument is not null)
-            throw new InvalidOperationException("Use either --refresh-only or --image-tag, not both.");
-        if (!File.Exists(statePath))
-            throw new InvalidOperationException($"No saved deployment state at {statePath}; deploy once without --refresh-only first.");
-        using var stateDocument = JsonDocument.Parse(File.ReadAllText(statePath));
-        imageTag = stateDocument.RootElement.GetProperty("imageTag").GetString() ?? throw new InvalidOperationException("Saved deployment state has no imageTag.");
+        imageTag = restoredImageTag!;
         Console.WriteLine($"Refreshing credentials for saved image tag {imageTag}.");
     }
     else if (imageTagArgument is not null)

@@ -5,7 +5,7 @@ using Npgsql;
 internal static class AspireDeployment
 {
     /** Checks all schemas and the dedicated service identity before handing credentials to the Aspire child process. */
-    public static async Task<int> RunAsync(LaunchConfig config, string subscription, string group, string registry,
+    public static async Task<int> RunAsync(LaunchConfig config, string subscription, string group, string location, string registry,
         Uri routing, IEnumerable<string> services, Func<string, string> readSecret, bool checkOnly)
     {
         var deploy = new ProcessStartInfo("aspire") { UseShellExecute = false };
@@ -14,7 +14,7 @@ internal static class AspireDeployment
         var variables = deploy.Environment;
         variables["Azure__SubscriptionId"] = subscription;
         variables["Azure__ResourceGroup"] = group;
-        variables["Azure__Location"] = "canadacentral";
+        variables["Azure__Location"] = location;
         variables["Azure__AllowResourceGroupCreation"] = "false";
         variables["Parameters__registry-name"] = registry;
         variables["Parameters__routing-url"] = routing.AbsoluteUri.TrimEnd('/');

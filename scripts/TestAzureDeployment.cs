@@ -3,6 +3,7 @@
 #:include ../deploy/azure/ServiceSession.cs
 
 using System.Buffers.Text;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -93,7 +94,39 @@ foreach (var scenario in scenarios)
     }
 }
 Console.WriteLine($"{passed} passed, {failed} failed.");
-return failed == 0 ? 0 : 1;
+if (failed != 0)
+    return 1;
+
+var tempState = Path.Combine(Path.GetTempPath(), $"tt-deploy-state-{Guid.NewGuid():N}.json");
+try
+{
+    await File.WriteAllTextAsync(tempState, """{"deploymentMode":"aspire","updatedAt":"2026-12-03T00:00:00Z"}""");
+    var start = new ProcessStartInfo("dotnet")
+    {
+        WorkingDirectory = Directory.GetCurrentDirectory(),
+        UseShellExecute = false,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true
+    };
+    foreach (var argument in new[] { "run", "--file", "deploy/azure/DeployDemo.cs", "--", "--refresh-only", "--routing-url", "https://routing.example.test" })
+        start.ArgumentList.Add(argument);
+    start.Environment["TRAVELTRACKER_DEPLOY_STATE"] = tempState;
+    using var process = Process.Start(start)!;
+    var stderr = await process.StandardError.ReadToEndAsync();
+    await process.WaitForExitAsync();
+    if (process.ExitCode != 1 || !stderr.Contains("managed by Aspire; rotate credentials with --aspire-deploy", StringComparison.Ordinal))
+    {
+        Console.Error.WriteLine($"FAIL aspire-state-guard: exit={process.ExitCode}, stderr={stderr}");
+        return 1;
+    }
+    Console.WriteLine("PASS aspire-state-guard");
+}
+finally
+{
+    if (File.Exists(tempState))
+        File.Delete(tempState);
+}
+return 0;
 
 static string Encode(byte[] bytes) => Base64Url.EncodeToString(bytes);
 

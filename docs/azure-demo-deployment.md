@@ -139,13 +139,19 @@ confirmed current user with Supabase. Privileged Supabase keys are refused.
 The five dependent backend APIs receive `Supabase__ServiceEmail` and the secret
 `Supabase__ServicePassword` (`service-password` secret) alongside the initial
 `users-token` so `SupabaseServiceAccessTokenProvider` caches and automatically
-refreshes their `users.access` bearer token five minutes before expiry. To rotate
-credentials or replica settings without rebuilding images:
+refreshes their `users.access` bearer token five minutes before expiry. For the
+legacy Bicep deployment (before cutting over to `--aspire-deploy`), rotate
+credentials or replica settings without rebuilding images via:
 
 ```powershell
 dotnet run --file deploy/azure/DeployDemo.cs -- --refresh-only `
   --routing-url 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS'
 ```
+
+After cutting over to `--aspire-deploy`, `demo-state.json` records the Aspire
+deployment mode and `--refresh-only` refuses to overwrite it; use
+`--aspire-deploy` to rotate credentials instead, or pass an explicit
+`--image-tag` if intentionally rolling back to a legacy Bicep image.
 
 This retains the saved image tag, prompts again for credentials, and updates a
 non-secret credential version in the five dependent API templates so they start

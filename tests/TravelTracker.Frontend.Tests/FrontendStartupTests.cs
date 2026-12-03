@@ -63,6 +63,22 @@ public sealed class FrontendStartupTests
     }
 
     [Fact]
+    public void DiscoveryPreservesConfiguredRoutingWithoutOverridingCoreServices()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["TravelTracker:UseServiceDiscovery"] = "true",
+            ["Services:Trips"] = "http://localhost:5108",
+            ["Services:Routing"] = "http://localhost:18088"
+        }).Build();
+
+        var directory = ServiceDirectory.FromConfiguration(configuration, production: false);
+
+        Assert.Equal("https://trips/api/v1/trips", directory.ProtectedUrlFor("Trips", "/api/v1/trips"));
+        Assert.Equal("http://localhost:18088/v1/routes/capabilities", directory.ProtectedUrlFor("Routing", "/v1/routes/capabilities"));
+    }
+
+    [Fact]
     public async Task ProductionStartsWithSixCoreServicesAndNoRoutingOverride()
     {
         using var host = Host("Production");

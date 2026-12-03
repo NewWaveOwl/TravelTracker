@@ -78,7 +78,8 @@ public class TripsProgram
         builder.Services.AddTripReferences(builder.Configuration);
 
         var app = builder.Build();
-        builder.RequireDatabaseConnection("Trips");
+        if (app.Environment.IsProduction())
+            builder.RequireDatabaseConnection("Trips");
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
             ExceptionHandler = TripExceptionHandler.HandleAsync,

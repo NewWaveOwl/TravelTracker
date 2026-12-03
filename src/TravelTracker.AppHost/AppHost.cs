@@ -28,9 +28,9 @@ if (builder.ExecutionContext.IsRunMode)
     var users = apps["users"];
     users.WithEnvironment("Authentication__Issuer__PrivateKey", privateKey)
         .WithEnvironment("UsersAccess__ServiceToken", exchangeSecret);
-    var frontend = apps["frontend"];
-    frontend.WithEnvironment("TravelTracker__UseServiceDiscovery", "true")
-        .WithEnvironment("Services__Routing", builder.Configuration["RoutingUrl"] ?? "");
+    var frontend = apps["frontend"].WithEnvironment("TravelTracker__UseServiceDiscovery", "true");
+    if ((builder.Configuration["RoutingUrl"] ?? builder.Configuration["Services:Routing"]) is { } routing)
+        frontend.WithEnvironment("Services__Routing", routing);
 
     var postgres = builder.AddPostgres("postgres").WithDataVolume("traveltracker-aspire-pgdata");
     foreach (var service in services)
