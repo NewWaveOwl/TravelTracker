@@ -55,9 +55,14 @@
                 {
                     var user = users[index];
                     var reasonId = $"role-reason-{index}";
+                    var blocked = RequiresProviderHandover(user) || LastActiveAdministrator(user) || InactiveTraveller(user);
                     <tr @key="user.UserId"><th scope="row">@AccountLabel(user) @(user.UserId == me?.PublicId ? "(you)" : "")</th><td>@user.Role</td><td>@user.Status</td><td>
-                        <button class="secondary" disabled="@(busy || LastActiveAdministrator(user) || InactiveTraveller(user))" aria-describedby="@(LastActiveAdministrator(user) || InactiveTraveller(user) ? reasonId : null)" @onclick="() => BeginChange(user)">@(user.Role == AdminAccessState.AdministratorRole ? "Demote to traveller" : "Promote to administrator")<span class="visually-hidden">: @AccountLabel(user)</span></button>
-                        @if (LastActiveAdministrator(user))
+                        <button class="secondary" disabled="@(busy || blocked)" aria-describedby="@(blocked ? reasonId : null)" @onclick="() => BeginChange(user)">@(user.Role == AdminAccessState.AdministratorRole ? "Demote to traveller" : "Promote to administrator")<span class="visually-hidden">: @AccountLabel(user)</span></button>
+                        @if (RequiresProviderHandover(user))
+                        {
+                            <small id="@reasonId">Ask another active administrator to sign in with MFA and complete the handover.</small>
+                        }
+                        else if (LastActiveAdministrator(user))
                         {
                             <small id="@reasonId">The last active administrator cannot be demoted.</small>
                         }

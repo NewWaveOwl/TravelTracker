@@ -95,7 +95,7 @@ public sealed class EfUserRepository(IDbContextFactory<UsersDbContext> factory, 
      * @param expectedRole Expected saved role to detect stale edits.
      * @param reason Written reason for the transition.
      * @param cancellationToken Request cancellation.
-     * @param hasLocalMfa Checks configured seed readiness for built-in sign-in. A null predicate uses provider-managed MFA.
+     * @param hasLocalMfa Checks configured seed readiness for built-in sign-in. A null predicate requires the provider-authorized actor to remain after a demotion.
      * @return Categorized result; unchanged and rejected requests create no audit.
      */
     public async Task<UserRoleChangeResult> ChangeRoleAsync(string actorIssuer, string actorSubject, Guid targetId, string role,
@@ -119,13 +119,19 @@ public sealed class EfUserRepository(IDbContextFactory<UsersDbContext> factory, 
             return new("mfa-required", null);
         if (target.Role == "administrator" && target.Status == "active" && role == "traveller")
         {
-            var replacements = database.Accounts.Where(entry => entry.Role == "administrator" &&
-                entry.Status == "active" && entry.PublicId != targetId);
-            var hasReplacement = hasLocalMfa is null
-                ? await replacements.AnyAsync(cancellationToken)
-                : (await replacements.Where(entry => entry.Issuer == actorIssuer && entry.PasswordHash != null)
-                    .Select(entry => entry.PublicId).ToListAsync(cancellationToken)).Any(hasLocalMfa);
-            if (!hasReplacement) return new("last-administrator", null);
+            if (hasLocalMfa is null)
+            {
+                // The current request proves the remaining actor's configured issuer, administrator scope
+                // and MFA. Stored roles provide no such evidence for another provider account.
+                if (actor.PublicId == targetId) return new("provider-handover-required", null);
+            }
+            else
+            {
+                var replacements = await database.Accounts.Where(entry => entry.Role == "administrator" &&
+                    entry.Status == "active" && entry.PublicId != targetId && entry.Issuer == actorIssuer &&
+                    entry.PasswordHash != null).Select(entry => entry.PublicId).ToListAsync(cancellationToken);
+                if (!replacements.Any(hasLocalMfa)) return new("last-administrator", null);
+            }
         }
         var previous = target.Role;
         target.Role = role;

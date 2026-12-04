@@ -30,9 +30,10 @@ public sealed class UserAdministrationTests : BunitContext
     /**
      * connects the actual public Users client to isolated, deterministic HTTP responses.
      * @param handler Supplies service-owned profiles, lists and role-change responses.
+     * @param supabase Whether administrator handover uses provider-managed MFA.
      * @return A revocable fake validated session for sign-out and expiry checks.
      */
-    SwitchableAuthentication Configure(StubHandler handler)
+    SwitchableAuthentication Configure(StubHandler handler, bool supabase = false)
     {
         var sessions = new SessionRegistry(clock);
         var auth = new SwitchableAuthentication(sessions);
@@ -46,6 +47,7 @@ public sealed class UserAdministrationTests : BunitContext
         Services.AddSingleton<AuthenticationStateProvider>(notifier);
         Services.AddSingleton(new UsersClient(protectedClient, new ConfigurationBuilder().Build()));
         Services.AddSingleton<AdminAccessState>();
+        Services.AddSingleton(new AuthSetup(true, supabase ? new SupabaseSettings(FakeSupabaseAuth.Origin, "sb_publishable_fixture") : null));
         Services.AddLogging();
         return auth;
     }
@@ -160,6 +162,23 @@ public sealed class UserAdministrationTests : BunitContext
         Assert.Equal("Keep my reason for retry", panel.Find("#role-change-reason").GetAttribute("value"));
         Assert.Equal("traveller", panel.Find("tbody tr:last-child td").TextContent);
         Assert.DoesNotContain("Role change confirmed", panel.Markup);
+    }
+
+    [Fact]
+    public void SupabaseAdministratorMustAskAnotherAdministratorToCompleteHandover()
+    {
+        var replacement = Traveller with { Role = "administrator" };
+        Configure(new StubHandler((request, _) => Task.FromResult(request.RequestUri!.AbsolutePath.EndsWith("/me")
+            ? Self(Administrator) : Json(new[] { Administrator, replacement }))), supabase: true);
+        var panel = Render<AdministratorPanel>();
+        panel.WaitForAssertion(() =>
+        {
+            var demotionButtons = panel.FindAll("tbody button");
+            Assert.Equal(2, demotionButtons.Count);
+            Assert.True(demotionButtons[0].HasAttribute("disabled"));
+            Assert.False(demotionButtons[1].HasAttribute("disabled"));
+            Assert.Contains("Ask another active administrator to sign in with MFA", panel.Markup);
+        });
     }
 
     [Fact]

@@ -14,6 +14,6 @@ az deployment group create --resource-group "$RESOURCE_GROUP" --template-file de
 
 Use Azure resource IDs for the workspace and action group. The template sends resource-specific logs to `ContainerAppConsoleLogs` and `ContainerAppSystemLogs`. It alerts on 25 or more credential and bearer-token rejections or five or more Users request failures in a five-minute window. Consult the action group for routing and responders. Configure restrictions on log and audit readers and set retention at the workspace to your operational requirement.
 
-In a test environment, confirm a deliberately invalid credential produces a redacted warning, find it in the workspace under the Users container, and use the action group's test notification to verify delivery. Use a lower temporary threshold when exercising the alert end to end in a test environment.
+In a test environment, confirm a deliberately invalid credential produces a redacted warning. For Supabase sign-in, find the warning in the frontend container logs. For built-in sign-in, check the Users container logs. Use the action group's test notification to verify delivery. Use a lower temporary threshold when exercising the alert end to end in a test environment.
 
 [Azure Container Apps logging](https://learn.microsoft.com/en-us/azure/container-apps/log-options) and [Azure Monitor alert templates](https://learn.microsoft.com/en-us/azure/azure-resource-manager/bicep/scenarios-monitoring).

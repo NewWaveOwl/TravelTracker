@@ -19,7 +19,7 @@ using System.Text.RegularExpressions;
 // run from the repository root in your own terminal. passwords are prompted privately and are never arguments.
 // infrastructure must already have been provisioned from subscription.bicep.
 
-const string usage = "dotnet run --file deploy/azure/DeployDemo.cs -- --routing-url <https-url> [--resource-group <name>] [--prefix <name>] [--subscription <name>] [--image-tag <tag> [--rollback] | --refresh-only] [--api-min-replicas 0|1] [--apply-migrations] [--aspire-deploy | --aspire-check]";
+const string usage = "dotnet run --file deploy/azure/DeployDemo.cs -- --routing-url <https-url> [--resource-group <name>] [--prefix <name>] [--subscription <name>] [--image-tag <tag> [--rollback] | --refresh-only] [--api-min-replicas 0|1] [--aspire-deploy | --aspire-check]";
 string[] services = ["Users", "Attractions", "Transport", "Accommodations", "Settings", "Trips", "Frontend"];
 
 if (args is ["--help"])
@@ -50,12 +50,16 @@ var subscription = values.GetValueOrDefault("--subscription", "Azure for Student
 var imageTagArgument = values.GetValueOrDefault("--image-tag");
 var refreshOnly = switches.Contains("--refresh-only");
 var rollback = switches.Contains("--rollback");
-var applyMigrations = switches.Contains("--apply-migrations");
+if (switches.Contains("--apply-migrations"))
+{
+    Console.Error.WriteLine("Automatic database migrations are disabled for the Azure demo to preserve Users rollback compatibility. Prepare and verify the schema before deploying.");
+    return 2;
+}
 var apiMinReplicas = values.GetValueOrDefault("--api-min-replicas", "1");
 if (!values.TryGetValue("--routing-url", out var routingUrlArgument)
     || apiMinReplicas is not ("0" or "1")
-    || rollback && (imageTagArgument is null || applyMigrations)
-    || refreshOnly && (imageTagArgument is not null || applyMigrations || values.ContainsKey("--api-min-replicas"))
+    || rollback && imageTagArgument is null
+    || refreshOnly && (imageTagArgument is not null || values.ContainsKey("--api-min-replicas"))
     || imageTagArgument is not null && !Regex.IsMatch(imageTagArgument, @"^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}\z"))
 {
     Console.Error.WriteLine(usage);
@@ -124,6 +128,30 @@ try
         return exitCode;
     }
 
+    var databasePassword = ReadSecret("Supabase PostgreSQL DATABASE password");
+    var connections = new Dictionary<string, string>();
+    foreach (var service in services.Where(service => service != "Frontend"))
+    {
+        var connection = new NpgsqlConnectionStringBuilder
+        {
+            Host = config.PoolerHost,
+            Port = 5432,
+            Username = config.DatabaseUser,
+            Password = databasePassword,
+            Database = "traveltracker_" + service.ToLowerInvariant(),
+            SslMode = SslMode.VerifyFull,
+            RootCertificate = "/app/certs/supabase.crt",
+            MaxPoolSize = 5
+        };
+        if (!refreshOnly && !rollback)
+        {
+            connection.RootCertificate = config.RootCertificate;
+            await AspireDeployment.VerifyMigrationsAsync(service, connection.ConnectionString);
+            connection.RootCertificate = "/app/certs/supabase.crt";
+        }
+        connections[service] = connection.ConnectionString;
+    }
+
     string? imageTag = null;
     if (imageTagArgument is not null)
     {
@@ -161,23 +189,6 @@ try
 
     using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
     var serviceSession = await ServiceSessionVerifier.SignInAsync(http, config.SupabaseUrl, config.PublishableKey, config.ServiceEmail, ReadSecret);
-    var databasePassword = ReadSecret("Supabase PostgreSQL DATABASE password");
-    var connections = new Dictionary<string, string>();
-    foreach (var service in services.Where(service => service != "Frontend"))
-    {
-        var connection = new NpgsqlConnectionStringBuilder
-        {
-            Host = config.PoolerHost,
-            Port = 5432,
-            Username = config.DatabaseUser,
-            Password = databasePassword,
-            Database = "traveltracker_" + service.ToLowerInvariant(),
-            SslMode = SslMode.VerifyFull,
-            RootCertificate = "/app/certs/supabase.crt",
-            MaxPoolSize = 5
-        };
-        connections[service] = connection.ConnectionString;
-    }
     var certificate = File.ReadAllText(config.RootCertificate);
     // a private ephemeral parameter file avoids secrets in shell arguments and source control.
     privateDirectory = Path.Combine(repo, ".artifacts/azure", "private-" + Guid.NewGuid().ToString("N"));
@@ -246,7 +257,7 @@ try
         ["servicePassword"] = serviceSession.Password,
         ["serviceSubject"] = serviceSession.Subject,
         ["routingUrl"] = routingUrl.AbsoluteUri.TrimEnd('/'),
-        ["applyMigrations"] = applyMigrations,
+        ["applyMigrations"] = false,
         ["apiMinReplicas"] = int.Parse(apiMinReplicas)
     };
 

@@ -66,20 +66,24 @@ public sealed class RolePersistenceTests
     }
 
     [Fact]
-    public async Task LastActiveAdministratorCannotDemoteItself()
+    public async Task ProviderHandoverRejectsSelfDemotionEvenWithAnAdministratorFromAnotherIssuer()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();
         var repository = database.Repository();
         var admin = await repository.BootstrapAsync(Issuer, "admin", default);
+        var foreign = new ProviderIdentity("https://other-identity.example.test/", "foreign-admin");
+        await database.Profiles().GetOrCreateAsync(foreign, DateTimeOffset.UtcNow, default);
+        await using (var setup = database.Context())
+            await setup.Database.ExecuteSqlAsync($"UPDATE \"UserAccounts\" SET \"Role\" = 'administrator' WHERE \"Issuer\" = {foreign.Issuer} AND \"Subject\" = {foreign.Subject}");
         var result = await repository.ChangeRoleAsync(Issuer, "admin", admin!.PublicId, "traveller", "administrator", "Requested role removal", default);
-        Assert.Equal("last-administrator", result.Code);
+        Assert.Equal("provider-handover-required", result.Code);
         Assert.Equal(UserRole.Administrator, (await repository.FindAsync(Issuer, "admin", default))!.Role);
         await using var check = database.Context();
         Assert.Equal(0, await RoleAuditCount(check));
     }
 
     [Fact]
-    public async Task ConcurrentSelfDemotionsLeaveOneActiveAdministrator()
+    public async Task ConcurrentProviderDemotionsLeaveOneActiveAdministrator()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();
         var first = await database.Repository().BootstrapAsync(Issuer, "first", default);
@@ -88,11 +92,11 @@ public sealed class RolePersistenceTests
         // both demotions reach the provisioning lock before either takes it, so they really contend for the last-admin check.
         var barrier = new AdvisoryLockBarrier(2);
         var outcomes = await Task.WhenAll(
-            database.Repository(interceptor: barrier).ChangeRoleAsync(Issuer, "first", first!.PublicId, "traveller", "administrator", "First administrator stepping down", default),
-            database.Repository(interceptor: barrier).ChangeRoleAsync(Issuer, "second", second.PublicId, "traveller", "administrator", "Second administrator stepping down", default));
+            database.Repository(interceptor: barrier).ChangeRoleAsync(Issuer, "second", first!.PublicId, "traveller", "administrator", "First administrator stepping down", default),
+            database.Repository(interceptor: barrier).ChangeRoleAsync(Issuer, "first", second.PublicId, "traveller", "administrator", "Second administrator stepping down", default));
         Assert.True(barrier.Completed, "both demotions must reach the provisioning lock together.");
         Assert.Single(outcomes, result => result.Code == "changed");
-        Assert.Single(outcomes, result => result.Code == "last-administrator");
+        Assert.Single(outcomes, result => result.Code == "forbidden");
         await using var check = database.Context();
         Assert.Equal(1, await check.Database.SqlQueryRaw<int>("SELECT count(*)::integer AS \"Value\" FROM \"UserAccounts\" WHERE \"Role\" = 'administrator' AND \"Status\" = 'active'").SingleAsync());
     }
@@ -105,7 +109,7 @@ public sealed class RolePersistenceTests
         var first = await repository.BootstrapAsync(Issuer, "first", default);
         var second = await Traveller(database, "second", "second");
         await repository.ChangeRoleAsync(Issuer, "first", second.PublicId, "administrator", "traveller", "Appoint another administrator", default);
-        Assert.Equal("changed", (await repository.ChangeRoleAsync(Issuer, "first", first!.PublicId, "traveller", "administrator", "Hand over administration", default)).Code);
+        Assert.Equal("changed", (await repository.ChangeRoleAsync(Issuer, "second", first!.PublicId, "traveller", "administrator", "Hand over administration", default)).Code);
         Assert.Null(await repository.ListForAdministratorAsync(Issuer, "first", default));
         Assert.Equal("forbidden", (await repository.ChangeRoleAsync(Issuer, "first", first.PublicId, "administrator", "traveller", "Attempt to restore own role", default)).Code);
     }

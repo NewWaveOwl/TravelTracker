@@ -192,7 +192,11 @@ public static class SupabaseAuthEndpoints
         try
         {
             var session = await auth.SignInAsync(email, password, context.RequestAborted, code.Length == 0 ? null : code);
-            if (session is null) return Results.Redirect("/sign-in?error=credentials");
+            if (session is null)
+            {
+                Logger(context.RequestServices).LogWarning("Sign-in refused: Supabase credentials or identity could not be verified.");
+                return Results.Redirect("/sign-in?error=credentials");
+            }
             sessions.Revoke(SessionRegistry.IdFor(context.User));
             var identity = session.User.Identities.Single();
             // Provider claims cannot choose the frontend's token or revocation metadata.

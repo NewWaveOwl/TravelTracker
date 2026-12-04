@@ -74,8 +74,11 @@ Restarts and new frontend revisions require users to sign in again.
 - [infrastructure.bicep](../deploy/azure/infrastructure.bicep) creates a Consumption
   environment, Standard container registry and image-pull identity with AcrPull only.
 - [apps.bicep](../deploy/azure/apps.bicep) configures the seven services.
-- [DeployDemo.cs](../deploy/azure/DeployDemo.cs) publishes Linux images with the
-  .NET SDK, then prompts privately for the existing service and database passwords.
+- [DeployDemo.cs](../deploy/azure/DeployDemo.cs) verifies the six database migration
+  histories and the Users release and rollback schema before publishing Linux
+  images with the .NET SDK or deploying them from an existing tag. Automatic
+  migrations are disabled for this Azure environment. Prepare the schema with
+  the [Users compatibility procedure](users-aspire-compatibility.md).
   Docker Desktop and remote build tasks are not required.
 
 The owner subsequently confirmed a free-service allowance of **31 Standard
@@ -227,7 +230,9 @@ dotnet run --file deploy/azure/DeployDemo.cs -- `
   --routing-url 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS' --image-tag 'EXISTING-TIMESTAMP-TAG'
 ```
 
-`--image-tag` checks every image exists before asking for credentials. Credential refresh requires all seven Azure applications to have ready legacy revisions.
+The current helper checks schema compatibility and verifies that every image
+at the requested tag exists. Credential refresh requires ready legacy revisions
+for all seven apps.
 Neither certificate verification nor session affinity is removed as a workaround.
 See [environment modes](https://learn.microsoft.com/en-us/azure/templates/microsoft.app/2026-07-01/managedenvironments)
 and [Express limitations](https://learn.microsoft.com/en-us/azure/container-apps/express-overview).

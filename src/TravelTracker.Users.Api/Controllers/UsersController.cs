@@ -297,6 +297,7 @@ public sealed class UsersController(IUserRepository repository, ProfileRepositor
             "conflict" => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The account role changed. Refresh the user list before trying again."),
             "unchanged" => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The account already has the requested role; nothing changed."),
             "last-administrator" => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The last active administrator able to sign in cannot be demoted."),
+            "provider-handover-required" => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "A different active administrator must sign in with MFA and complete this demotion."),
             "mfa-required" => Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Configure an authenticator for the built-in account before promotion."),
             "invalid" => Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The requested role change is not valid for this account."),
             _ => Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "The role change could not be confirmed.")

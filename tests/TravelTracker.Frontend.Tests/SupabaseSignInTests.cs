@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Text.RegularExpressions;
 using TravelTracker.Frontend.Auth;
 using TravelTracker.Frontend.Tests.Support;
 
@@ -213,16 +216,37 @@ public sealed class SupabaseSignInTests
     }
 
     [Fact]
-    public async Task InvalidPasswordShowsOnlyFixedDiagnostics()
+    public async Task InvalidPasswordShowsFixedDiagnosticsAndEmitsTheAzureRejectionSignal()
     {
-        using var host = new SupabaseFrontendFactory();
-        host.Provider.RejectPassword = true;
-        var browser = host.CreateBrowser();
+        using var fixture = new SupabaseFrontendFactory();
+        fixture.Provider.RejectPassword = true;
+        using var capture = new AuthLogCapture();
+        using var host = fixture.WithWebHostBuilder(builder => builder.ConfigureLogging(logging => logging.AddProvider(capture)));
+        using var browser = host.CreateDefaultClient(new CookieJarHandler(TimeProvider.System));
         var result = await LoginAsync(browser);
         Assert.Equal("/sign-in?error=credentials", result.Headers.Location?.OriginalString);
         var page = await browser.GetStringAsync(result.Headers.Location);
         Assert.DoesNotContain("private-provider-diagnostic", page);
         Assert.Contains("Check your email and password", page);
+
+        var entry = Assert.Single(capture.Logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Equal("Sign-in refused: Supabase credentials or identity could not be verified.", entry.Message);
+        Assert.Null(entry.Exception);
+        var template = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "security-monitoring.bicep"));
+        var alert = Assert.Single(Regex.Matches(template, """name: 'authentication-rejections'\s+description: '[^']+'\s+query: '(?<query>[^']+)'"""));
+        var terms = Regex.Matches(alert.Groups["query"].Value, "Log contains \"([^\"]+)\"");
+        Assert.Contains(terms, term => entry.Message.Contains(term.Groups[1].Value, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /** Records only frontend authentication diagnostics for this factory. */
+    sealed class AuthLogCapture : ILoggerProvider
+    {
+        public RecordingLogger<SupabaseSignInTests> Logger { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName == "TravelTracker.Frontend.Auth" ? Logger : NullLogger.Instance;
+
+        public void Dispose() { }
     }
 
     [Theory]

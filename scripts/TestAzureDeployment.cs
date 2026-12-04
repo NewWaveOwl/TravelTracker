@@ -5,6 +5,7 @@
 #:include ../deploy/azure/ReleaseMigrations.cs
 
 using System.Buffers.Text;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -150,6 +151,16 @@ foreach (var id in new[] { "20261119212111_PasswordCredentials", "20261120022021
         throw new InvalidOperationException($"Azure preflight did not inventory {id}.");
 }
 Console.WriteLine("PASS live legacy revision inventory and security migrations");
+
+var deploy = new ProcessStartInfo("dotnet") { RedirectStandardError = true };
+foreach (var argument in new[] { "run", "--file", "deploy/azure/DeployDemo.cs", "--", "--apply-migrations", "--routing-url", "https://routing.example.test" })
+    deploy.ArgumentList.Add(argument);
+using var deployment = Process.Start(deploy) ?? throw new InvalidOperationException("Could not start the deployment guard test.");
+var errorOutput = await deployment.StandardError.ReadToEndAsync();
+await deployment.WaitForExitAsync();
+if (deployment.ExitCode != 2 || !errorOutput.Contains("preserve Users rollback compatibility", StringComparison.Ordinal))
+    throw new InvalidOperationException("Legacy deployment must refuse automatic migrations before connecting to Azure.");
+Console.WriteLine("PASS rejects automatic Azure migrations before connecting to Azure");
 return 0;
 
 static JsonElement Inventory(params object[] apps) => JsonSerializer.SerializeToElement(new { next = (string?)null, apps });

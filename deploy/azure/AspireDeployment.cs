@@ -51,7 +51,13 @@ internal static class AspireDeployment
         return process.ExitCode;
     }
 
-    private static async Task VerifyMigrationsAsync(string service, string connectionString)
+    /**
+     * Checks the owning database against the current image and the Users rollback contract.
+     * @param service The service that owns the database.
+     * @param connectionString The verified-TLS runtime connection with a locally available root certificate.
+     * @return Completion when the release can safely use this database.
+     */
+    internal static async Task VerifyMigrationsAsync(string service, string connectionString)
     {
         var directory = Path.Combine("src", $"TravelTracker.{service}.Data", "Migrations");
         var expected = ReleaseMigrations.Read(directory);
