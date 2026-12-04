@@ -151,8 +151,10 @@ The helper checks the Azure resource group's deployment marker and all seven
 live app templates before prompting for credentials. Aspire sets the marker
 before it starts changing apps, so an interrupted rollout still blocks legacy
 refresh. The app check also detects an Aspire or mixed rollout without the
-marker. Refresh updates app secrets for the configured provider and service
-account and restarts the current revisions. It leaves images, routing, and
+marker. Before changing any Azure app secret, refresh opens a verified-TLS
+connection to each of the six PostgreSQL databases with the proposed
+credentials. Once those checks pass, it updates app secrets for the configured
+provider and service account and restarts the current revisions. It leaves images, routing, and
 replica settings untouched. Frontend users sign in again after the restart.
 Use --aspire-deploy for credential rotation during
 or after the Aspire cutover. Expired or revoked service credentials still cause

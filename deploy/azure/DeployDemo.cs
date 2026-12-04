@@ -6,7 +6,7 @@
 #:include ReleaseMigrations.cs
 #:package Npgsql@11.0.0
 
-using System.Data.Common;
+using Npgsql;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.AccessControl;
@@ -165,16 +165,16 @@ try
     var connections = new Dictionary<string, string>();
     foreach (var service in services.Where(service => service != "Frontend"))
     {
-        var connection = new DbConnectionStringBuilder
+        var connection = new NpgsqlConnectionStringBuilder
         {
-            ["Host"] = config.PoolerHost,
-            ["Port"] = "5432",
-            ["Username"] = config.DatabaseUser,
-            ["Password"] = databasePassword,
-            ["Database"] = "traveltracker_" + service.ToLowerInvariant(),
-            ["SSL Mode"] = "VerifyFull",
-            ["Root Certificate"] = "/app/certs/supabase.crt",
-            ["Maximum Pool Size"] = "5"
+            Host = config.PoolerHost,
+            Port = 5432,
+            Username = config.DatabaseUser,
+            Password = databasePassword,
+            Database = "traveltracker_" + service.ToLowerInvariant(),
+            SslMode = SslMode.VerifyFull,
+            RootCertificate = "/app/certs/supabase.crt",
+            MaxPoolSize = 5
         };
         connections[service] = connection.ConnectionString;
     }
@@ -209,6 +209,10 @@ try
             }
             return secrets;
         });
+        foreach (var (service, connectionString) in connections)
+            await VerifyRefreshDatabaseAsync(service, connectionString, config.RootCertificate);
+        Console.WriteLine("Verified PostgreSQL credentials over TLS for all six databases.");
+
         var revisions = RequireLegacyDeployment(ReadGroup().Mode, credentials, serviceSession.Subject);
         var patchPath = Path.Combine(privateDirectory, "secrets.json");
         foreach (var service in services)
@@ -353,6 +357,33 @@ finally
         {
             Console.Error.WriteLine($"error: could not remove the private parameter directory {privateDirectory}: {exception.Message}");
         }
+}
+
+/**
+ * Opens a fresh verified-TLS database connection with the proposed Azure credentials.
+ * @param service The service whose database is checked.
+ * @param connectionString The proposed connection string for the container.
+ * @param rootCertificate The same root certificate at its local path.
+ * @return Completion once PostgreSQL accepts the proposed credentials.
+ */
+static async Task VerifyRefreshDatabaseAsync(string service, string connectionString, string rootCertificate)
+{
+    try
+    {
+        var local = new NpgsqlConnectionStringBuilder(connectionString)
+        {
+            RootCertificate = rootCertificate,
+            Pooling = false,
+            Timeout = 10
+        };
+        await using var connection = new NpgsqlConnection(local.ConnectionString);
+        await connection.OpenAsync();
+    }
+    catch (Exception error) when (error is NpgsqlException or TimeoutException or IOException
+        or System.Security.Authentication.AuthenticationException or System.Security.Cryptography.CryptographicException)
+    {
+        throw new InvalidOperationException($"Could not connect to the {service} PostgreSQL database over verified TLS with the proposed credentials. Verify the database credentials and root certificate before refreshing.");
+    }
 }
 
 /**

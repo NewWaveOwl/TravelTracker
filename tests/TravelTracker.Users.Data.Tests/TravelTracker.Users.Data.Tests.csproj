@@ -13,5 +13,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0" PrivateAssets="all" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/TravelTracker.Users.Data/TravelTracker.Users.Data.csproj" />
+    <None Include="../../deploy/azure/sql/verify-users-security.sql" Link="verify-users-security.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

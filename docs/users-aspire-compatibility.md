@@ -157,5 +157,6 @@ baseline. Keep `UsernameAsLogin` pending throughout the rollback window.
 
 `--aspire-check` inventories the EF migration attributes, including the
 hand-written shared login-throttle migration. It requires the three security
-migration records alongside the compatibility schema. The release and rollback
-rehearsal above predates these three migrations.
+migration records and checks the live login-throttle table, primary key and
+expiry index, plus the recovery digest and OTP replay columns. The release
+and rollback rehearsal above predates these three migrations.

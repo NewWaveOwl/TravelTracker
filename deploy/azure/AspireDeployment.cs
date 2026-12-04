@@ -77,8 +77,13 @@ internal static class AspireDeployment
             {
                 var sql = await File.ReadAllTextAsync(Path.Combine("deploy", "azure", "sql", "verify-users-compatibility.sql"));
                 await using var verify = new NpgsqlCommand(sql, connection);
-                if (await verify.ExecuteScalarAsync() is true) return;
-                throw new InvalidOperationException("Users compatibility schema does not satisfy the release and rollback models.");
+                if (await verify.ExecuteScalarAsync() is not true)
+                    throw new InvalidOperationException("Users compatibility schema does not satisfy the release and rollback models.");
+
+                verify.CommandText = await File.ReadAllTextAsync(Path.Combine("deploy", "azure", "sql", "verify-users-security.sql"));
+                if (await verify.ExecuteScalarAsync() is not true)
+                    throw new InvalidOperationException("Users security schema does not match the release. Check the LoginThrottle table, keys and expiry index, RecoveryCodeDigest, and LastAdministratorOtpStep.");
+                return;
             }
         }
         catch (Exception error) when (error is NpgsqlException or TimeoutException or IOException)
