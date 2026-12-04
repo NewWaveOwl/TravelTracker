@@ -6,7 +6,8 @@ namespace TravelTracker.Trips.Api.Tests.Support;
 /** Holds two requests at the parser boundary to prove admission limits without timing-dependent sleeps. */
 internal sealed class BlockingTicketPdfParser : ITicketPdfParser, IDisposable
 {
-    private readonly TaskCompletionSource entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource firstEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource bothEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource released = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int count;
 
@@ -18,7 +19,8 @@ internal sealed class BlockingTicketPdfParser : ITicketPdfParser, IDisposable
             ThreadPool.SetMinThreads(8, completionPorts);
     }
 
-    internal Task BothEntered => entered.Task;
+    internal Task FirstEntered => firstEntered.Task;
+    internal Task BothEntered => bothEntered.Task;
 
     /**
      * Signals admission, then waits until the test releases both bounded requests.
@@ -28,7 +30,9 @@ internal sealed class BlockingTicketPdfParser : ITicketPdfParser, IDisposable
      */
     public IReadOnlyList<TicketImportFieldResponse> Parse(byte[] content, CancellationToken cancellationToken)
     {
-        if (Interlocked.Increment(ref count) == 2) entered.TrySetResult();
+        var calls = Interlocked.Increment(ref count);
+        if (calls == 1) firstEntered.TrySetResult();
+        if (calls == 2) bothEntered.TrySetResult();
         released.Task.Wait(cancellationToken);
         return [new("operator", "Synthetic operator", "extracted")];
     }
