@@ -90,7 +90,7 @@ public sealed class DependencyBoundaryTests
     }
 
     /**
-     * Checks that each standalone API reaches only its own layers, shared security and optional hosting defaults.
+     * Checks that each standalone API reaches its own layers, shared security and optional shared hosting.
      * @param service The business service name.
      */
     [Theory]
@@ -103,13 +103,19 @@ public sealed class DependencyBoundaryTests
     public void Api_HasIndependentEntrypointAndOnlyOwnLayers(string service)
     {
         var project = $"TravelTracker.{service}.Api";
-        var expected = new[] { $"TravelTracker.{service}.Data", $"TravelTracker.{service}.Domain", "TravelTracker.Security" };
+        var required = new[] { $"TravelTracker.{service}.Data", $"TravelTracker.{service}.Domain", "TravelTracker.Security" };
+        const string optionalHosting = "TravelTracker.ServiceDefaults";
         var document = LoadProject(project);
         Assert.Equal("Microsoft.NET.Sdk.Web", (string?)document.Root?.Attribute("Sdk"));
         var direct = document.Descendants("ProjectReference")
             .Select(reference => Path.GetFileNameWithoutExtension(((string)reference.Attribute("Include")!).Replace('\\', '/')));
-        Assert.Equal(expected.Order(StringComparer.Ordinal), direct.Where(reference => reference != "TravelTracker.ServiceDefaults").Order(StringComparer.Ordinal));
-        Assert.Equal(expected.Order(StringComparer.Ordinal), ReachableProjectNames(project).Where(reference => reference != "TravelTracker.ServiceDefaults").Order(StringComparer.Ordinal));
+        foreach (var references in new[] { direct.ToArray(), ReachableProjectNames(project) })
+        {
+            var expected = references.Contains(optionalHosting, StringComparer.Ordinal)
+                ? required.Append(optionalHosting)
+                : required;
+            Assert.Equal(expected.Order(StringComparer.Ordinal), references.Order(StringComparer.Ordinal));
+        }
         var folder = Path.Combine(FindRepositoryRoot(), "src", project);
         Assert.True(File.Exists(Path.Combine(folder, "Program.cs")));
         Assert.True(File.Exists(Path.Combine(folder, "appsettings.json")));
