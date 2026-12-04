@@ -129,9 +129,19 @@ public sealed class RoutingClientTests
     {
         var handler = new StubHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = JsonContent.Create(new AddressLookupResult("success", [new("Bad data", 100m, 0m, "Nominatim")], "")),
+            Content = JsonContent.Create(new AddressLookupResult("success", [new("Bad data", 100m, 0m, "Nominatim")], "OpenStreetMap contributors")),
         }));
         Assert.Equal(FailureKind.Unexpected, (await Assert.ThrowsAsync<ApiError>(() => Client(handler).SearchAsync("Rue Test"))).Kind);
+    }
+
+    [Theory]
+    [InlineData("""{"status":"success","candidates":[{"label":"Incomplete","lon":0,"source":"Nominatim"}],"attribution":"OpenStreetMap contributors"}""")]
+    [InlineData("""{"status":"no_match","candidates":[{"label":"Contradictory","lat":0,"lon":0,"source":"Nominatim"}],"attribution":"OpenStreetMap contributors"}""")]
+    [InlineData("""{"status":"success","candidates":[],"attribution":"OpenStreetMap contributors"}""")]
+    public async Task InconsistentAddressResponsesAreRejected(string json)
+    {
+        var result = await Assert.ThrowsAsync<ApiError>(() => Client(StubHandler.Status(200, json)).SearchAsync("Rue Test"));
+        Assert.Equal(FailureKind.Unexpected, result.Kind);
     }
 
     [Theory]

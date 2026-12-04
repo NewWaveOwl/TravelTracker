@@ -98,6 +98,13 @@ failure, timeout or capacity. Known backoff/capacity responses contain
 `retryAfterSeconds` and `Retry-After`. Responses use `Cache-Control: no-store`;
 provider-result caching belongs to the bounded server cache.
 
+For address lookup, HTTP 429 or a 503 with `Retry-After` shows a busy message
+and leaves the next search to the traveller. A plain 503 shows an unavailable
+message. Both preserve manual placement and address entry. A successful lookup
+must have candidates with a label, both coordinates, and a source, plus
+response attribution. A no-match response has an empty candidate list.
+Multiple results are shown for explicit selection.
+
 Modes are `pedestrian`, `bike`, `car`, `bus`, `train`, requesting OTP WALK, BICYCLE,
 CAR, BUS or RAIL respectively. Cycling is not accelerated/relabelled walking.
 Plane is unsupported. A missing street graph or expired transit schedule does not

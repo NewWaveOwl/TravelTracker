@@ -125,8 +125,10 @@ public sealed class RoutingClient(ProtectedClient client)
     static AddressLookupResult CheckAddresses(AddressLookupResult? result)
     {
         if (result is null || result.Status is not ("success" or "no_match") || result.Candidates is null || result.Candidates.Count > 10 ||
+            (result.Status == "success") != (result.Candidates.Count > 0) ||
+            string.IsNullOrWhiteSpace(result.Attribution) ||
             result.Candidates.Any(candidate => candidate is null || string.IsNullOrWhiteSpace(candidate.Label) || candidate.Label.Length > 2000 ||
-                candidate.Lat is < -90 or > 90 || candidate.Lon is < -180 or > 180))
+                string.IsNullOrWhiteSpace(candidate.Source) || candidate.Lat is < -90 or > 90 || candidate.Lon is < -180 or > 180))
             throw new ApiError(FailureKind.Unexpected, "The address service returned an unreadable response.");
         return result;
     }
