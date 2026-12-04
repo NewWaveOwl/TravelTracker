@@ -168,18 +168,21 @@ public sealed class BootstrapApiTests
     }
 
     [Fact]
-    public async Task LiveAccessLookupRequiresSeparateServiceCredentialAndDoesNotProvisionUnknownUsers()
+    public async Task LegacyAccessRouteIsRetiredAndScopedLookupDoesNotProvisionUnknownUsers()
     {
         using var app = new UsersApiFactory();
         using var client = app.Browser(app.Token());
         var request = new { issuer = UsersApiFactory.Issuer, subject = "admin-subject" };
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/v1/users/access", request)).StatusCode);
+        using var retired = await client.PostAsJsonAsync("/api/v1/users/access", request);
+        Assert.Equal(HttpStatusCode.NotFound, retired.StatusCode);
         Assert.Equal(0, app.Repository.ReadCalls);
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", UsersApiFactory.ServiceToken);
-        var response = await client.PostAsJsonAsync("/api/v1/users/access", request);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var access = await response.Content.ReadFromJsonAsync<AccessResponse>();
-        Assert.Equal(new AccessResponse("deactivated", "traveller"), access);
+        using var sharedSecret = await client.PostAsJsonAsync("/internal/users/identity", request);
+        Assert.Equal(HttpStatusCode.Unauthorized, sharedSecret.StatusCode);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            app.Token(subject: UsersApiFactory.ServiceSubject, scope: "users.access"));
+        using var unknown = await client.PostAsJsonAsync("/internal/users/identity", request);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Null(app.Repository.Account);
     }
 }

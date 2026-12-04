@@ -1,8 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using TravelTracker.Api.References;
+using TravelTracker.Trips.Api.References;
 using TravelTracker.Api.Tests.Support;
-using TravelTracker.Api.Trips;
+using TravelTracker.Trips.Api.Trips;
 
 namespace TravelTracker.Api.Tests.Trips;
 

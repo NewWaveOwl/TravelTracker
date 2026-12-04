@@ -1,6 +1,6 @@
 # Data Layer
 
-[TravelTracker.Attractions.Data](../src/TravelTracker.Attractions.Data), [TravelTracker.Accommodations.Data](../src/TravelTracker.Accommodations.Data) and [TravelTracker.Trips.Data](../src/TravelTracker.Trips.Data) own their PostgreSQL/EF Core contexts, migrations and repositories. Trips.Data references only [TravelTracker.Trips.Domain](../src/TravelTracker.Trips.Domain); its repository port `ITripRepository` lives beside its implementation, like the Settings and other service repositories. [TravelTracker.Data](../src/TravelTracker.Data) retains historical unused in-memory helpers and other unfinished service contracts. The historical [SQL schema](../src/Database/schema.sql) is not the applied migration history of either independent service. See the [Attractions](attractions-service.md) and [Accommodations](accommodations-service.md) startup and test instructions.
+[TravelTracker.Attractions.Data](../src/TravelTracker.Attractions.Data), [TravelTracker.Accommodations.Data](../src/TravelTracker.Accommodations.Data) and [TravelTracker.Trips.Data](../src/TravelTracker.Trips.Data) own their PostgreSQL/EF Core contexts, migrations and repositories. Trips.Data references only [TravelTracker.Trips.Domain](../src/TravelTracker.Trips.Domain); its repository port `ITripRepository` lives beside its implementation, like the Settings and other service repositories. The legacy in-memory Data project has been retired. The historical [SQL schema](../src/Database/schema.sql) is not the applied migration history of either independent service. See the [Attractions](attractions-service.md) and [Accommodations](accommodations-service.md) startup and test instructions.
 
 ## Selected database
 
@@ -71,7 +71,7 @@ Users/Accommodations: Christel. Transport/Attractions: Artiom. Trips/Settings: J
 
 Attractions owns its EF context, mappings and migration history. Accommodations owns `AccommodationsDbContext`, its mapping, initial migration and visibility-scoped repository. Transport owns `TransportDbContext`, `EfTransportModeRepository`, `EfRoutePointRepository` and the initial Transport migration. All use PostgreSQL/Npgsql. Accommodation rows store their public UUID directly as the primary key with owner/visibility and coordinate constraints. Transport's dedicated tables store internal app-issued bigint keys and unique public UUIDs, enforce supported mode/type and coordinate constraints, and return detached domain values. Seeds preserve the existing sample public identities and cover all six modes, including bike. SourceId is unverified metadata with no foreign key. See [Transport startup, allocation limits and relational testing](transport-service.md).
 
-Historical in-memory repositories in `TravelTracker.Data` remain unused by runnable hosts. Trip domain tests live in `tests/TravelTracker.Trips.Domain.Tests`. They do not represent production persistence.
+Trip domain tests live in `tests/TravelTracker.Trips.Domain.Tests`. They do not represent production persistence.
 
 ## Private ticket-import originals (#109)
 

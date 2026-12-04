@@ -2,7 +2,7 @@ using System.Net;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using TravelTracker.Api.Tests.Support;
-using TravelTracker.Api.Trips;
+using TravelTracker.Trips.Api.Trips;
 
 namespace TravelTracker.Api.Tests.Trips;
 

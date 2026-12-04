@@ -31,11 +31,11 @@ public sealed class ReviewRegressionTests
     }
 
     [Fact]
-    public async Task UsersRouteNotFound_IsUnavailableInsteadOfAccountDenialAndDoesNotWrite()
+    public async Task UsersRejectsLookupMethod_IsUnavailableInsteadOfAccountDenialAndDoesNotWrite()
     {
         using var factory = new ApiFactory();
         using var client = factory.CreateClient();
-        factory.Users!.ForcedResponseCode = HttpStatusCode.NotFound;
+        factory.Users!.ForcedResponseCode = HttpStatusCode.MethodNotAllowed;
         using var read = await client.GetAsync("/api/v1/attractions");
         using var write = await client.PostAsJsonAsync("/api/v1/attractions", new { name = "Must not persist", lat = 0, lon = 0, estimatedVisitMinutes = 1 });
         Assert.Equal(HttpStatusCode.ServiceUnavailable, read.StatusCode);

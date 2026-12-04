@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Cryptography;
 using TravelTracker.Security.Authentication;
-using TravelTracker.Api.Trips;
+using TravelTracker.Trips.Api.Trips;
 using TravelTracker.Trips.Api.Contracts;
 using TravelTracker.Trips.Api.TicketImports;
 using TravelTracker.Trips.Data.TicketImports;

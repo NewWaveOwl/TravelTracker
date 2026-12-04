@@ -2,9 +2,9 @@ using System.Net;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
-using TravelTracker.Api.References;
+using TravelTracker.Trips.Api.References;
 using TravelTracker.Api.Tests.Support;
-using TravelTracker.Api.Trips;
+using TravelTracker.Trips.Api.Trips;
 
 namespace TravelTracker.Api.Tests.Trips;
 

@@ -51,7 +51,6 @@ public sealed class DependencyBoundaryTests
      * @param project Domain project folder name under src.
      */
     [Theory]
-    [InlineData("TravelTracker.Domain")]
     [InlineData("TravelTracker.Attractions.Domain")]
     [InlineData("TravelTracker.Accommodations.Domain")]
     [InlineData("TravelTracker.Users.Domain")]
@@ -63,6 +62,7 @@ public sealed class DependencyBoundaryTests
         var document = LoadProject(project);
         Assert.Empty(document.Descendants("ProjectReference"));
         Assert.Empty(document.Descendants("PackageReference"));
+        Assert.Empty(document.Descendants("FrameworkReference"));
         Assert.Empty(ReachableProjectNames(project));
     }
 
@@ -72,7 +72,6 @@ public sealed class DependencyBoundaryTests
      * @param domain The only project it may reference.
      */
     [Theory]
-    [InlineData("TravelTracker.Data", "TravelTracker.Domain")]
     [InlineData("TravelTracker.Attractions.Data", "TravelTracker.Attractions.Domain")]
     [InlineData("TravelTracker.Accommodations.Data", "TravelTracker.Accommodations.Domain")]
     [InlineData("TravelTracker.Users.Data", "TravelTracker.Users.Domain")]
@@ -83,10 +82,43 @@ public sealed class DependencyBoundaryTests
     {
         var document = LoadProject(project);
         Assert.DoesNotContain("Web", document.Root!.Attribute("Sdk")!.Value);
+        Assert.Empty(document.Descendants("FrameworkReference"));
         var references = document.Descendants("ProjectReference").Select(reference => (string)reference.Attribute("Include")!).ToList();
         Assert.Single(references);
         Assert.EndsWith(domain + ".csproj", references[0]);
         Assert.Equal(new[] { domain }, ReachableProjectNames(project));
+    }
+
+    /**
+     * Checks that each standalone API reaches its own layers, shared security and optional shared hosting.
+     * @param service The business service name.
+     */
+    [Theory]
+    [InlineData("Accommodations")]
+    [InlineData("Attractions")]
+    [InlineData("Settings")]
+    [InlineData("Transport")]
+    [InlineData("Trips")]
+    [InlineData("Users")]
+    public void Api_HasIndependentEntrypointAndOnlyOwnLayers(string service)
+    {
+        var project = $"TravelTracker.{service}.Api";
+        var required = new[] { $"TravelTracker.{service}.Data", $"TravelTracker.{service}.Domain", "TravelTracker.Security" };
+        const string optionalHosting = "TravelTracker.ServiceDefaults";
+        var document = LoadProject(project);
+        Assert.Equal("Microsoft.NET.Sdk.Web", (string?)document.Root?.Attribute("Sdk"));
+        var direct = document.Descendants("ProjectReference")
+            .Select(reference => Path.GetFileNameWithoutExtension(((string)reference.Attribute("Include")!).Replace('\\', '/')));
+        foreach (var references in new[] { direct.ToArray(), ReachableProjectNames(project) })
+        {
+            var expected = references.Contains(optionalHosting, StringComparer.Ordinal)
+                ? required.Append(optionalHosting)
+                : required;
+            Assert.Equal(expected.Order(StringComparer.Ordinal), references.Order(StringComparer.Ordinal));
+        }
+        var folder = Path.Combine(FindRepositoryRoot(), "src", project);
+        Assert.True(File.Exists(Path.Combine(folder, "Program.cs")));
+        Assert.True(File.Exists(Path.Combine(folder, "appsettings.json")));
     }
 
     /**

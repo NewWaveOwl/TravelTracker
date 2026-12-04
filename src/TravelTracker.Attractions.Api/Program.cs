@@ -48,9 +48,7 @@ public partial class AttractionsProgram
             builder.RequireDatabaseConnection("Attractions");
         builder.ValidateUsersDependency();
         app.UseAttractionExceptionHandling();
-        var internalBase = app.Configuration["Users:InternalBaseUrl"];
-        var usersEndpoint = string.IsNullOrWhiteSpace(internalBase) ? app.Configuration["Users:AccessEndpoint"] : internalBase;
-        if (Uri.TryCreate(usersEndpoint, UriKind.Absolute, out var usersUri) && usersUri.Scheme == Uri.UriSchemeHttps)
+        if (Uri.TryCreate(app.Configuration["Users:InternalBaseUrl"], UriKind.Absolute, out var usersUri) && usersUri.Scheme == Uri.UriSchemeHttps)
             app.Logger.LogInformation("Users access endpoint configured.");
         else
             app.Logger.LogError("Users access endpoint must be an absolute HTTPS URL; protected requests will fail closed.");
