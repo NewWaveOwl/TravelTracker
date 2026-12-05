@@ -84,6 +84,48 @@ and settings, exercising the deployed Users, Trips and Settings APIs. Sign-out
 revoked access. The frontend also refused the dedicated service identity's
 traveller sign-in. See [issue #149](https://github.com/NewWaveOwl/TravelTracker/issues/149).
 
+### Published images and Azure inventory
+
+The Aspire pipeline reported **48 of 48 steps succeeded** in 3 minutes 55
+seconds. Azure reported all seven revisions healthy. The public `/ready`
+endpoint returned HTTP 200 over verified HTTPS.
+
+The release uses the Standard registry and the `traveltracker-image-pull`
+managed identity with registry-scoped `AcrPull`. The seven apps, registry,
+identity, and `traveltracker-standard` environment share the
+`rg-traveltracker-demo` resource group in Canada Central. Each app uses the
+Consumption workload profile and a maximum of one replica.
+
+All images use tag `aspire-deploy-20261205180756`.
+
+| Image repository | Ready revision | Registry digest |
+| --- | --- | --- |
+| `accommodations` | `traveltracker-accommodations--0000003` | `sha256:a590c5bc41744de46553116d0c105b444b70f973cdf2b81e15763d49e52bc778` |
+| `attractions` | `traveltracker-attractions--0000003` | `sha256:7b760f2574f42fdf2dd8709c19db8329e34f81ccab8216fe8b30641909d32d2d` |
+| `frontend` | `traveltracker-frontend--0000002` | `sha256:fbc236c1329368d38c0c0a10303529b00a949cf84b53fd20b59bd991faac946f` |
+| `settings` | `traveltracker-settings--0000003` | `sha256:8ce2a0f72274cccb0ec15b118da65161d7725722148bff33dba82ff826228b74` |
+| `transport` | `traveltracker-transport--0000003` | `sha256:f46fa2de4a9a65a4667ffe6ff6be80d8e52ce782b52778455a7e04a02b622e30` |
+| `trips` | `traveltracker-trips--0000003` | `sha256:13fc8c6a61fdb249eb23abb64bca6b6d578d8f277634cb3f02a1f8fba6c0e8cf` |
+| `users` | `traveltracker-users--0000003` | `sha256:ec7d92692ae293a4834643c8eddddd7320eaaa96c2bf440a01cfffd4f9475f38` |
+
+### Post-demo teardown
+
+Keep the deployment available for one week after the Milestone 5 demo. At the
+end of that period, review the inventory in the Azure for Students subscription
+and delete the isolated demo resource group. Deletion removes its Container
+Apps, environment, registry, and pull identity. Supabase and the Windows
+routing backend are hosted separately.
+
+```powershell
+az resource list --subscription 'Azure for Students' --resource-group rg-traveltracker-demo -o table
+az group delete --subscription 'Azure for Students' --name rg-traveltracker-demo
+az group exists --subscription 'Azure for Students' --name rg-traveltracker-demo
+```
+
+A successful teardown returns `false` from the final command. Record that
+result on [issue #165](https://github.com/NewWaveOwl/TravelTracker/issues/165).
+See the [Azure CLI resource-group documentation](https://learn.microsoft.com/en-us/cli/azure/group?view=azure-cli-latest#az-group-delete).
+
 ## Previous Bicep deployment and operating history
 
 ### Architecture and scope
