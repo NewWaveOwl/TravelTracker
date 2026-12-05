@@ -13,19 +13,16 @@ using TravelTracker.Frontend.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddServiceDefaults();
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning)
     .AddFilter("Microsoft.AspNetCore.Authentication.OpenIdConnect", LogLevel.None)
     .AddFilter("Microsoft.AspNetCore.Components.Server.Circuits", LogLevel.None);
 
-var serviceUrls = builder.Configuration.GetSection("Services").Get<Dictionary<string, string>>()
-    ?? throw new InvalidOperationException("The Services configuration section is missing.");
-if (serviceUrls.Count == 0)
-    throw new InvalidOperationException("The Services configuration section lists no services.");
 var production = builder.Environment.IsProduction();
-ServiceDirectory.Validate(serviceUrls, production);
+var serviceDirectory = ServiceDirectory.FromConfiguration(builder.Configuration, production);
 
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
-builder.Services.AddSingleton(new ServiceDirectory(serviceUrls));
+builder.Services.AddSingleton(serviceDirectory);
 builder.Services.AddHttpClient<ServiceClient>().RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddSingleton(TimeProvider.System);
@@ -55,7 +52,7 @@ if (!useSupabase && !string.IsNullOrWhiteSpace(provider) && !string.Equals(provi
 var supabase = useSupabase ? SupabaseSettings.TryRead(builder.Configuration) : null;
 if (useSupabase && supabase is null && production)
     throw new InvalidOperationException("Production Supabase sign-in requires valid Supabase:Url and Supabase:PublishableKey.");
-var usersConfigured = serviceUrls.ContainsKey("Users");
+var usersConfigured = serviceDirectory.Names.Contains("Users");
 var signInConfigured = useSupabase ? supabase is not null : usersConfigured;
 builder.Services.AddSingleton(new AuthSetup(signInConfigured, supabase));
 if (supabase is not null)
@@ -66,11 +63,15 @@ else
     // no schemes registered: every request stays anonymous and navigation keeps working
     builder.Services.AddAuthentication();
 builder.Services.AddAuthorization();
+if (!builder.Environment.IsDevelopment())
+    builder.Services.AddHttpsRedirection(options =>
+        options.HttpsPort = builder.Configuration.GetValue<int?>("HTTPS_PORT") ?? 443);
 
 var app = builder.Build();
 
-foreach (var (name, url) in serviceUrls)
-    app.Logger.LogInformation("Configured service {Service} at {Url}", name, url);
+app.MapDefaultEndpoints();
+foreach (var name in serviceDirectory.Names)
+    app.Logger.LogInformation("Configured service {Service}", name);
 if (supabase is not null) app.Logger.LogInformation("Supabase sign-in configured for {Issuer}.", supabase.Issuer);
 else if (useSupabase) app.Logger.LogWarning("Supabase sign-in is not configured. Set Supabase:Url and Supabase:PublishableKey.");
 else if (usersConfigured) app.Logger.LogInformation("Password sign-in goes through the Users API.");

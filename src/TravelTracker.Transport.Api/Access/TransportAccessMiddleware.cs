@@ -2,6 +2,7 @@ using TravelTracker.Transport.Api.Controllers;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
+using TravelTracker.Security.Authentication;
 
 namespace TravelTracker.Transport.Api.Access;
 
@@ -45,8 +46,9 @@ public sealed class TransportAccessMiddleware(RequestDelegate next)
         var isRead = HttpMethods.IsGet(context.Request.Method);
         var isWrite = HttpMethods.IsPost(context.Request.Method);
         var routePoint = action.ControllerTypeInfo.AsType() == typeof(RoutePointsController);
+        var administrator = access.Role == "administrator" && ScopePolicies.HasAdministrativeAssurance(context.User);
         var allowed = access.Status == "active" &&
-            (isRead || isWrite && (routePoint || access.Role == "administrator"));
+            (isRead || isWrite && (routePoint || administrator));
         if (!allowed)
         {
             await Results.Problem(statusCode: StatusCodes.Status403Forbidden,
@@ -54,7 +56,7 @@ public sealed class TransportAccessMiddleware(RequestDelegate next)
             return;
         }
 
-        context.Features.Set(access);
+        context.Features.Set(administrator ? access : access with { Role = "traveller" });
         await next(context);
     }
 }

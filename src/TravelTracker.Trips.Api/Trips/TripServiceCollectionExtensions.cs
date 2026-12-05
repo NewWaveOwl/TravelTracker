@@ -32,7 +32,8 @@ public static class TripServiceCollectionExtensions
                 "TripReferences:TransportBaseUrl must be an absolute http or https URL.")
             .Validate(options => IsAbsoluteUrl(options.UsersBaseUrl, allowHttp: false),
                 "TripReferences:UsersBaseUrl must be an absolute HTTPS URL.")
-            .Validate(options => IsBearerToken(options.UsersServiceAccessToken) || SupabaseServiceAccessTokenProvider.HasRefreshCredentials(configuration),
+            .Validate(options => IsBearerToken(options.UsersServiceAccessToken) || SupabaseServiceAccessTokenProvider.HasRefreshCredentials(configuration)
+                || configuration["Users:TokenExchangeSecret"] is { Length: >= 32 },
                 "TripReferences:UsersServiceAccessToken is required and must be one bearer token with no spaces.")
             .Validate(options => options.Timeout > TimeSpan.Zero && options.Timeout <= TimeSpan.FromSeconds(60),
                 "TripReferences:Timeout must be greater than zero and at most 60 seconds.")

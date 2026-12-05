@@ -27,14 +27,26 @@ When testing an unmerged pull request, switch to that PR's source branch before 
 ## Run only the frontend
 
 ```sh
-dotnet run --project src/TravelTracker.Frontend --launch-profile http
+dotnet dev-certs https --trust
+dotnet run --project src/TravelTracker.Frontend --launch-profile https
 ```
 
-Open [TravelTracker](http://localhost:5100/) or [Map View](http://localhost:5100/map). This preview works without a database, Auth configuration, or API processes. Sign-in and saved-trip operations require the full stack. Map tiles require internet access. Stop with **Ctrl+C** before starting the full app; both use port 5100.
+Open [TravelTracker](https://localhost:5100/) or [Map View](https://localhost:5100/map). This preview works without a database, Auth configuration, or API processes. Sign-in and saved-trip operations require the full stack. Map tiles require internet access. Stop with **Ctrl+C** before starting the full app; both use port 5100.
 
 ## Run the full app
 
-Use the same launcher command in PowerShell, Bash, or a macOS terminal; PowerShell 7 is not required. The quickest start needs podman or docker and starts a disposable PostgreSQL together with the whole stack:
+Install Aspire CLI 17, the .NET 10 runtime for the AppHost, the .NET 11 SDK for the workloads, and a running Docker-compatible Linux container engine. Trust the local HTTPS development certificate on the workstation, then run from the repository root:
+
+```sh
+dotnet dev-certs https --trust
+aspire run
+```
+
+Open **frontend** from the local dashboard. The AppHost assigns HTTPS ports, starts PostgreSQL with a named volume, initializes the six service databases, and supplies short-lived local authentication. Data survives `aspire stop`. Sign in again after restarting. Local routing defaults to `http://localhost:18088`; to point at a remote routing tunnel instead, set the AppHost's `RoutingUrl` (or `Services__Routing`) to its HTTPS origin. For local validation, standalone startup and configuration see [the Aspire runbook](docs/aspire.md).
+
+### Existing launcher
+
+The standalone launcher also runs the full application with Podman or Docker:
 
 ```sh
 dotnet run --file scripts/StartDev.cs -- --local-db --apply-migrations   # first run only
@@ -47,7 +59,7 @@ The database container stops when you press Ctrl+C, and its data is kept for the
 
 The launcher builds the solution and starts the frontend plus Users, Attractions, Transport, Accommodations, Settings and Trips APIs. Each launch generates a fresh signing key pair in memory and gives the private half only to the Users API and the public half to every API, so nothing about sign-in is saved to disk and every restart signs everyone out. Passwords and tokens are never saved in the launch settings.
 
-On Windows and macOS, trust the local Users API HTTPS certificate once with `dotnet dev-certs https --trust`. On Linux the launcher needs nothing: it exports the public development certificate to a temporary folder and points OpenSSL at it for that launch only. Do not disable certificate validation.
+On Windows and macOS, trust the HTTPS development certificate once with `dotnet dev-certs https --trust`. The full launcher uses HTTPS for the frontend and all API calls. On Linux it makes the public development certificate available to its own probes and service clients for the current launch. Trust the development certificate in your browser separately if required.
 
 ### Check settings
 
@@ -62,8 +74,8 @@ Check mode validates configuration shape only; it does not test database access.
 ### Sign in and save a trip
 
 1. Create the first administrator by following [First administrator setup](docs/first-administrator-setup.md), or just register as a traveller.
-2. When startup completes, open [TravelTracker](http://localhost:5100/), choose **Create an account** and register with a username (3 to 32 letters, numbers, periods, underscores or hyphens) and a password of at least 6 characters. Usernames cannot be changed later. There is no email, confirmation or password reset; ask an administrator for account recovery.
-3. Build a plan in [Map View](http://localhost:5100/map), then use the workspace **Save trip** button or **Ctrl+S** (**Cmd+S** on macOS). The same action saves any new catalogue locations first. Save errors keep your draft available for correction or retry. Empty and single-stop plans are supported; any supported place category may start or end the trip.
+2. When startup completes, open [TravelTracker](https://localhost:5100/), choose **Create an account** and register with a username (3 to 32 letters, numbers, periods, underscores or hyphens) and a password of at least 12 characters. Then sign in with the same credentials. Usernames cannot be changed later. Built-in accounts use no email. In **Account**, generate and privately store a one-use password recovery code before you need it.
+3. Build a plan in [Map View](https://localhost:5100/map), then use the workspace **Save trip** button or **Ctrl+S** (**Cmd+S** on macOS). The same action saves any new catalogue locations first. Save errors keep your draft available for correction or retry. Empty and single-stop plans are supported; any supported place category may start or end the trip.
 4. In **History**, click a trip to expand its itinerary. Set its status manually or use **Automatic (from dates)**. Under **Share places**, review which locations will become visible to other travellers and choose **Share to global catalogue**. The trip remains private.
 5. Copy the saved trip URL, stop the stack with **Ctrl+C**, restart and sign in again (a restart invalidates sessions), then reopen that URL or find the trip in **History**.
 

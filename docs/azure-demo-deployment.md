@@ -1,6 +1,44 @@
 # Azure demonstration deployment
 
-## Architecture and scope
+## Aspire deployment for Milestone 5
+
+The AppHost publishes the seven existing application names into the existing Standard Container Apps environment, registry and pull identity in Canada Central. The frontend is public. The APIs use internal HTTPS origins, a private certificate mount, and one warm replica each. Azure readiness uses `/ready` on port 8080. Local PostgreSQL and local signing credentials exist only in Aspire run mode.
+
+This follows [Aspire workshop Lesson 09](https://github.com/dotnet-presentations/aspire-workshop/blob/main/workshop/Lesson-09-Deployment/README.md): select the subscription and named environment, package the workloads, push versioned images to the registry, deploy Container Apps revisions, and verify the public frontend. TravelTracker uses the native [Aspire 17 Azure deployment workflow](https://aspire.dev/deployment/azure/) through the verified entry point below. It reuses the demo infrastructure and protects the existing databases. Use `aspire deploy --list-steps` to inspect the pipeline.
+
+From the repository root, generate the deployment for inspection without Azure credentials:
+
+```powershell
+aspire publish --non-interactive -o .artifacts/aspire-cloud
+./scripts/TestAspireCloud.ps1 -TemplateDirectory .artifacts/aspire-cloud
+```
+
+Install Bicep with `az bicep install`, or pass a standalone executable to the verifier with `-Bicep`. The verifier compiles the templates and inspects their ingress, readiness, scaling, registry identity and secret references.
+
+For the existing Azure demo, use the verified deployment entry point below. It reads the untracked launcher setup, resolves the registry, checks the hosted databases using verified TLS, signs in the dedicated service account, verifies its token signature and scope, and derives the approved service subject. The deploy option supplies validated values in the child environment and invokes `aspire deploy --environment Production --non-interactive`. It assigns a fresh credential-version marker so secret rotations start new revisions.
+
+```powershell
+az login
+dotnet run --file deploy/azure/DeployDemo.cs -- --aspire-check --routing-url https://YOUR-ROUTING-ORIGIN
+# After reviewing the changes and authorizing the production rollout:
+dotnet run --file deploy/azure/DeployDemo.cs -- --aspire-deploy --routing-url https://YOUR-ROUTING-ORIGIN
+```
+
+| Input | Where it comes from |
+| --- | --- |
+| Subscription, group, region, registry | Authenticated Azure CLI and existing deployment outputs. Defaults are Azure for Students, `rg-traveltracker-demo`, and Canada Central. |
+| `supabase-url`, `supabase-publishable-key`, `service-email`, hosted DB role, host and root certificate file | Local `.traveltracker-launch.json`, or `TRAVELTRACKER_LAUNCH_CONFIG` pointing to that file. Generate it with the existing launcher’s `--supabase --setup`. |
+| `service-password`, `<service>-connection` for the six APIs | Hidden prompts. Automation can supply `TRAVELTRACKER_DEPLOY_SERVICE_PASSWORD` and `TRAVELTRACKER_DEPLOY_DATABASE_PASSWORD` from a secret store. Each connection uses VerifyFull and the mounted `/app/certs/supabase.crt`. |
+| `database-certificate`, `service-subject`, `users-token`, `credential-version` | The helper reads the certificate and generates the identity, token and rotation inputs from the verified session. |
+| `routing-url` | Existing authenticated Windows routing backend’s HTTPS origin. |
+
+**Cutover and rollback.** Record the current ready revision and immutable image digest for every app. Check the seven generated app templates against Azure with resource-group what-if. After deployment, verify revised image references and readiness, public frontend sign-in, signed-out denial, save and reopen, and service-to-service authorization. To recover a failed application revision, restore its previous image and compatible configuration. Keep the production group, existing registry, certificate and hosted databases available for rollback. Resource-group deletion would also remove the existing demo. For a dedicated disposable deployment, review its resource inventory before using `aspire destroy`.
+
+On December 2 the original seven revisions were running and the public sign-in page returned HTTP 200. The Aspire templates were published and checked locally. Azure resource-group what-if succeeded for each of the seven generated app templates using placeholder secret inputs and the existing images. Each preview targeted one existing app and reported no deletes. Read-only database inspection found that Users is missing the PasswordCredentials and UsernameAsLogin migration records; all five other databases match the release. The original UsernameAsLogin migration drops three account columns. The current Azure revision remains the live baseline pending approval for the [rehearsed Users compatibility migration](users-aspire-compatibility.md).
+
+## Previous Bicep deployment and operating history
+
+### Architecture and scope
 
 The selected target is **Azure for Students**, **Canada Central**, in a separate
 `rg-traveltracker-demo` resource group. Supabase continues to host Auth and the
@@ -19,7 +57,7 @@ Each container uses 0.25 CPU and 0.5 GiB, with **at most one replica** and singl
 revision mode. The six APIs keep one replica warm by default; the frontend may
 scale to zero and has sticky sessions. Keeping APIs warm consumes additional
 Azure allowance/credit even between demonstrations. Use `-ApiMinReplicas 0` on
-deployment or refresh to restore API scale-to-zero when accepting cold starts.
+deployment to restore API scale-to-zero when accepting cold starts.
 The environment must explicitly use `environmentMode: WorkloadProfiles`
 (Standard Container Apps). Express does not support the certificate secret
 volumes and frontend sticky sessions used here. This environment mode is separate
@@ -36,8 +74,11 @@ Restarts and new frontend revisions require users to sign in again.
 - [infrastructure.bicep](../deploy/azure/infrastructure.bicep) creates a Consumption
   environment, Standard container registry and image-pull identity with AcrPull only.
 - [apps.bicep](../deploy/azure/apps.bicep) configures the seven services.
-- [DeployDemo.cs](../deploy/azure/DeployDemo.cs) publishes Linux images with the
-  .NET SDK, then prompts privately for the existing service and database passwords.
+- [DeployDemo.cs](../deploy/azure/DeployDemo.cs) verifies the six database migration
+  histories and the Users release and rollback schema before publishing Linux
+  images with the .NET SDK or deploying them from an existing tag. Automatic
+  migrations are disabled for this Azure environment. Prepare the schema with
+  the [Users compatibility procedure](users-aspire-compatibility.md).
   Docker Desktop and remote build tasks are not required.
 
 The owner subsequently confirmed a free-service allowance of **31 Standard
@@ -101,18 +142,25 @@ confirmed current user with Supabase. Privileged Supabase keys are refused.
 The five dependent backend APIs receive `Supabase__ServiceEmail` and the secret
 `Supabase__ServicePassword` (`service-password` secret) alongside the initial
 `users-token` so `SupabaseServiceAccessTokenProvider` caches and automatically
-refreshes their `users.access` bearer token five minutes before expiry. To rotate
-credentials or replica settings without rebuilding images:
+refreshes their `users.access` bearer token five minutes before expiry. For the
+legacy Bicep deployment, rotate credentials using the existing routing URL and the command below.
 
 ```powershell
 dotnet run --file deploy/azure/DeployDemo.cs -- --refresh-only `
   --routing-url 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS'
 ```
 
-This retains the saved image tag, prompts again for credentials, and updates a
-non-secret credential version in the five dependent API templates so they start
-new revisions with the new secrets. Changing a Container Apps secret alone does
-not update a running process. Expired or revoked service credentials still cause
+The helper checks the Azure resource group's deployment marker and all seven
+live app templates before prompting for credentials. Aspire sets the marker
+before it starts changing apps, so an interrupted rollout still blocks legacy
+refresh. The app check also detects an Aspire or mixed rollout without the
+marker. Before changing any Azure app secret, refresh opens a verified-TLS
+connection to each of the six PostgreSQL databases with the proposed
+credentials. Once those checks pass, it updates app secrets for the configured
+provider and service account and restarts the current revisions. It leaves images, routing, and
+replica settings untouched. Frontend users sign in again after the restart.
+Use --aspire-deploy for credential rotation during
+or after the Aspire cutover. Expired or revoked service credentials still cause
 protected operations to fail closed; do not extend JWT lifetimes or bypass Users
 checks to conceal credential failures.
 
@@ -148,11 +196,18 @@ enables ASP.NET Core forwarded-header handling so secure cookies and redirects
 observe Azure's original HTTPS scheme. Do not expose raw container ports through
 another route or reuse this proxy trust setting outside the controlled ingress.
 
-Rollback is an incremental deployment of the same application template with the
-previous known-good image tag and valid current secrets. It can interrupt local
-sessions. Database migrations are disabled by default; a code rollback is not a
-database rollback. Retain the local non-secret image-tag/expiry state in
-`.artifacts/azure/demo-state.json` for token refresh.
+To restore the seven legacy applications after an Aspire rollout, supply a
+known-good image tag and current credentials explicitly.
+
+```powershell
+dotnet run --file deploy/azure/DeployDemo.cs -- --rollback --image-tag 'EXISTING-TIMESTAMP-TAG' `
+  --routing-url 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS'
+```
+
+Rollback leaves database migrations disabled and may interrupt user sessions.
+After the application deployment succeeds, the helper sets the Azure mode to
+legacy. The live revision check must also pass before routine legacy refresh
+can resume. The local non-secret deployment file is an audit record.
 
 ## Evidence and remaining checks
 
@@ -175,8 +230,9 @@ dotnet run --file deploy/azure/DeployDemo.cs -- `
   --routing-url 'https://YOUR-WINDOWS-ROUTING-BASE-ADDRESS' --image-tag 'EXISTING-TIMESTAMP-TAG'
 ```
 
-`--image-tag` checks every image exists before asking for credentials. Do not use
-`--refresh-only` until there is a successful deployment and local state file.
+The current helper checks schema compatibility and verifies that every image
+at the requested tag exists. Credential refresh requires ready legacy revisions
+for all seven apps.
 Neither certificate verification nor session affinity is removed as a workaround.
 See [environment modes](https://learn.microsoft.com/en-us/azure/templates/microsoft.app/2026-07-01/managedenvironments)
 and [Express limitations](https://learn.microsoft.com/en-us/azure/container-apps/express-overview).

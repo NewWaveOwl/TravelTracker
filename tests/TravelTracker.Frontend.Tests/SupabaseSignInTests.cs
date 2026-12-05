@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using System.Text.RegularExpressions;
 using TravelTracker.Frontend.Auth;
 using TravelTracker.Frontend.Tests.Support;
 
@@ -26,6 +29,24 @@ public sealed class SupabaseSignInTests
         Assert.DoesNotContain("traveller@example.test", page);
         Assert.DoesNotContain("Contact email", page);
         Assert.Contains("Request email change", page);
+    }
+
+    [Theory]
+    [InlineData("123456", true, true)]
+    [InlineData("999999", true, false)]
+    [InlineData("123456", false, false)]
+    public async Task AuthenticatorSignInRequiresASignedAal2Result(string code, bool elevatedAssurance, bool signedIn)
+    {
+        using var host = new SupabaseFrontendFactory();
+        host.Provider.FactorEnrolled = true;
+        host.Provider.ElevatedAssurance = elevatedAssurance;
+        using var browser = host.CreateBrowser();
+
+        using var response = await LoginAsync(browser, code);
+
+        Assert.Equal(signedIn ? "/account" : "/sign-in?error=credentials", response.Headers.Location?.OriginalString);
+        Assert.Equal(1, host.Provider.FactorChecks);
+        Assert.Contains(signedIn ? "traveller_1" : "Sign in to view your profile", await browser.GetStringAsync("/account"));
     }
 
     [Fact]
@@ -195,16 +216,37 @@ public sealed class SupabaseSignInTests
     }
 
     [Fact]
-    public async Task InvalidPasswordShowsOnlyFixedDiagnostics()
+    public async Task InvalidPasswordShowsFixedDiagnosticsAndEmitsTheAzureRejectionSignal()
     {
-        using var host = new SupabaseFrontendFactory();
-        host.Provider.RejectPassword = true;
-        var browser = host.CreateBrowser();
+        using var fixture = new SupabaseFrontendFactory();
+        fixture.Provider.RejectPassword = true;
+        using var capture = new AuthLogCapture();
+        using var host = fixture.WithWebHostBuilder(builder => builder.ConfigureLogging(logging => logging.AddProvider(capture)));
+        using var browser = host.CreateDefaultClient(new CookieJarHandler(TimeProvider.System));
         var result = await LoginAsync(browser);
         Assert.Equal("/sign-in?error=credentials", result.Headers.Location?.OriginalString);
         var page = await browser.GetStringAsync(result.Headers.Location);
         Assert.DoesNotContain("private-provider-diagnostic", page);
         Assert.Contains("Check your email and password", page);
+
+        var entry = Assert.Single(capture.Logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Equal("Sign-in refused: Supabase credentials or identity could not be verified.", entry.Message);
+        Assert.Null(entry.Exception);
+        var template = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "security-monitoring.bicep"));
+        var alert = Assert.Single(Regex.Matches(template, """name: 'authentication-rejections'\s+description: '[^']+'\s+query: '(?<query>[^']+)'"""));
+        var terms = Regex.Matches(alert.Groups["query"].Value, "Log contains \"([^\"]+)\"");
+        Assert.Contains(terms, term => entry.Message.Contains(term.Groups[1].Value, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /** Records only frontend authentication diagnostics for this factory. */
+    sealed class AuthLogCapture : ILoggerProvider
+    {
+        public RecordingLogger<SupabaseSignInTests> Logger { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) =>
+            categoryName == "TravelTracker.Frontend.Auth" ? Logger : NullLogger.Instance;
+
+        public void Dispose() { }
     }
 
     [Theory]
@@ -385,14 +427,16 @@ public sealed class SupabaseSignInTests
     /**
      * Submits the production password form using its current antiforgery token.
      * @param browser Cookie-keeping test browser.
+     * @param authenticatorCode Optional challenge response.
      * @return The login response without following redirects.
      */
-    static async Task<HttpResponseMessage> LoginAsync(HttpClient browser)
+    static async Task<HttpResponseMessage> LoginAsync(HttpClient browser, string authenticatorCode = "")
     {
         var page = await browser.GetStringAsync("/sign-in");
         return await browser.PostAsync("/auth/login", new FormUrlEncodedContent(new Dictionary<string, string>
         {
             ["email"] = "traveller@example.test", ["password"] = "fixture-password",
+            ["authenticatorCode"] = authenticatorCode,
             ["__RequestVerificationToken"] = FrontendFactory.AntiforgeryTokenFrom(page)
         }));
     }

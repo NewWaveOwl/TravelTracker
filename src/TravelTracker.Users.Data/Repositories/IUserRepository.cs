@@ -43,7 +43,9 @@ public interface IUserRepository
      * @param expectedRole Role shown when the edit began.
      * @param reason Required written reason, at most 500 characters after trimming.
      * @param cancellationToken Request cancellation.
+     * @param hasLocalMfa Checks seed readiness for a built-in account, or null when the provider-authorized actor must remain after a demotion.
      * @return A categorized outcome, with the saved account only for a successful change.
      */
-    Task<UserRoleChangeResult> ChangeRoleAsync(string actorIssuer, string actorSubject, Guid targetId, string role, string expectedRole, string reason, CancellationToken cancellationToken);
+    Task<UserRoleChangeResult> ChangeRoleAsync(string actorIssuer, string actorSubject, Guid targetId, string role,
+        string expectedRole, string reason, CancellationToken cancellationToken, Func<Guid, bool>? hasLocalMfa = null);
 }

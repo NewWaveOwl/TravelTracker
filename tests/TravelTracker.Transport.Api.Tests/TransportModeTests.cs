@@ -90,6 +90,21 @@ public sealed class TransportModeTests
         }
     }
 
+    [Fact]
+    public async Task APasswordOnlyTokenCannotUseLiveAdministratorPrivileges()
+    {
+        using var factory = new ApiFactory { SeedExamples = false };
+        factory.Users.Role = "administrator";
+        using var client = factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+            factory.CreateToken("catalogue.write", assurance: "aal1"));
+
+        using var denied = await client.PostAsJsonAsync("/api/v1/transport-modes",
+            new { code = "plane", name = "Require MFA" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

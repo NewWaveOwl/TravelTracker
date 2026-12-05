@@ -26,7 +26,14 @@ public class TripsProgram
     public static async Task Main(string[] args)
     {
         var builder = ApiHostBuilder.Create(args);
-        var connectionString = builder.RequireDatabaseConnection("Trips");
+        builder.AddServiceDefaults();
+        builder.AddDatabaseReadiness("Trips");
+        builder.UseHttpsDiscovery("Users:InternalBaseUrl", "users");
+        builder.UseHttpsDiscovery("TripReferences:UsersBaseUrl", "users");
+        builder.UseHttpsDiscovery("TripReferences:AttractionsBaseUrl", "attractions");
+        builder.UseHttpsDiscovery("TripReferences:AccommodationsBaseUrl", "accommodations");
+        builder.UseHttpsDiscovery("TripReferences:TransportBaseUrl", "transport");
+        builder.AddLocalUsersTokenExchange();
         if (builder.Environment.IsProduction())
         {
             foreach (var key in new[] { "TripReferences:AccommodationsBaseUrl", "TripReferences:AttractionsBaseUrl", "TripReferences:TransportBaseUrl" })
@@ -61,7 +68,7 @@ public class TripsProgram
             });
             options.OperationFilter<BearerSecurityOperationFilter>();
         });
-        builder.Services.AddDbContext<TripsDbContext>(options => options.UseNpgsql(connectionString));
+        builder.Services.AddDbContext<TripsDbContext>(options => options.UseNpgsql(builder.RequireDatabaseConnection("Trips")));
         builder.Services.AddScoped<ITripRepository, EfTripRepository>();
         builder.Services.AddScoped<TripReadService>();
         builder.Services.AddSingleton<ITicketImportStore, MemoryTicketImportStore>();
@@ -71,6 +78,9 @@ public class TripsProgram
         builder.Services.AddTripReferences(builder.Configuration);
 
         var app = builder.Build();
+        if (app.Environment.IsProduction())
+            builder.RequireDatabaseConnection("Trips");
+        app.UseApiHttpSecurity();
         app.UseExceptionHandler(new ExceptionHandlerOptions
         {
             ExceptionHandler = TripExceptionHandler.HandleAsync,
@@ -97,6 +107,7 @@ public class TripsProgram
         app.UseAuthentication();
         app.UseAuthorization();
         app.MapControllers();
+        app.MapDefaultEndpoints();
         await app.RunAsync();
     }
 }

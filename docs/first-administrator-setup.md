@@ -22,6 +22,16 @@ For Attractions, set `Users:InternalBaseUrl` to `https://localhost:5101` and `Us
 
 The initial bootstrap slice provided first-admin setup, current-account standing and the Attractions access contract. The follow-up below adds administrator user listing and role changes; account status management remains separate. Local account data is durable PostgreSQL data outside git.
 
+## Administrator MFA
+
+Before promoting a built-in account, retrieve `publicId` from the account's own `GET /api/v1/users/me` response. Create a distinct random 160-bit Base32 seed and configure it through the Users service's secret store at `Authentication:AdminMfa:Secrets:<userId in lowercase without hyphens>`. The environment key uses the equivalent `Authentication__AdminMfa__Secrets__<id>` spelling. Install the same seed in the administrator's authenticator using time-based codes, SHA-1, six digits and a 30-second period. Deliver the seed through a secure channel that is separate from the account password. The Users service accepts a 32-character unpadded Base32 seed. Keep it out of Git, frontend configuration and logs.
+
+For local development, use the Users service's `traveltracker-users` user-secrets store. The standalone launcher forwards MFA seed environment variables only to Users. After the account is promoted, sign out and provide both the password and a current authenticator code. Existing built-in administrators need a provisioned seed before their next sign-in. To replace a lost authenticator, an operator verifies the administrator's identity and replaces the account's seed across all Users replicas. A previous accepted time step remains blocked, so use a fresh code from the next time interval if needed. Password recovery alone cannot bypass MFA.
+
+For the optional Supabase provider, enroll the administrator's TOTP with Supabase before the grant takes effect. Sign in with the provider's six-digit authenticator code. The API verifies the provider-signed `aal2` claim alongside the current Users role. [Supabase TOTP documentation](https://supabase.com/docs/guides/auth/auth-mfa/totp)
+
+For built-in accounts, first-administrator setup and later promotions return `409` until the account has valid seed configuration. Configure the same seed on every Users replica before proceeding. A handover requires another active built-in administrator with a password credential and valid seed configuration.
+
 ## Review and test evidence
 
 Independent read-only review found no Critical/High issues. Its one Medium finding (deactivated profile disclosure) was fixed and covered by a real-bearer regression. Tests cover verified email and subject mismatch, missing/wrong credentials, rejected JWTs, HTTPS, no provider-response redirect, permanent bootstrap consumption, concurrency, replay without re-elevation, deletion/demotion, atomic audit rollback, and frontend secret handling.

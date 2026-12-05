@@ -84,6 +84,8 @@ internal sealed class TripsApiFactory : WebApplicationFactory<TripsProgram>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        // Startup reads the connection before app configuration callbacks run.
+        builder.UseSetting("ConnectionStrings:Trips", "Host=unused.test;Database=unused");
         builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Authentication:Bearer:PublicKey"] = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256).ExportSubjectPublicKeyInfoPem(),
@@ -93,7 +95,6 @@ internal sealed class TripsApiFactory : WebApplicationFactory<TripsProgram>
             ["Authentication:Bearer:ScopeClaimType"] = "scope",
             ["Authentication:Bearer:ClockSkewSeconds"] = "0",
             ["Authentication:Bearer:ValidAlgorithms:0"] = SecurityAlgorithms.RsaSha256,
-            ["ConnectionStrings:Trips"] = "Host=unused.test;Database=unused",
             ["Database:ApplyMigrations"] = "false",
             ["TripReferences:AccommodationsBaseUrl"] = "https://upstream.example.test/",
             ["TripReferences:AttractionsBaseUrl"] = "https://upstream.example.test/",

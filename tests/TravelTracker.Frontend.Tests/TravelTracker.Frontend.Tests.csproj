@@ -16,5 +16,6 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.0" PrivateAssets="all" />
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/TravelTracker.Frontend/TravelTracker.Frontend.csproj" />
+    <None Include="../../deploy/azure/security-monitoring.bicep" Link="security-monitoring.bicep" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

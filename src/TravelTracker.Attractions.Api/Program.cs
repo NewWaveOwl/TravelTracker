@@ -23,6 +23,10 @@ public partial class AttractionsProgram
     public static async Task Main(string[] args)
     {
         var builder = ApiHostBuilder.Create(args);
+        builder.AddServiceDefaults();
+        builder.AddDatabaseReadiness("Attractions");
+        builder.UseHttpsDiscovery("Users:InternalBaseUrl", "users");
+        builder.AddLocalUsersTokenExchange();
         builder.Services.AddControllers();
         builder.Services.AddEndpointsApiExplorer();
         builder.Services.AddApiBearerAuthentication(builder.Configuration);
@@ -44,6 +48,7 @@ public partial class AttractionsProgram
             .RemoveAllLoggers()
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         var app = builder.Build();
+        app.UseApiHttpSecurity();
         if (app.Environment.IsProduction())
             builder.RequireDatabaseConnection("Attractions");
         builder.ValidateUsersDependency();
@@ -69,6 +74,7 @@ public partial class AttractionsProgram
         app.UseAuthorization();
         app.UseMiddleware<AttractionAccessMiddleware>();
         app.MapControllers();
+        app.MapDefaultEndpoints();
         await app.RunAsync();
     }
 }

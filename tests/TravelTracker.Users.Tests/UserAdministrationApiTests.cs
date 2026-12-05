@@ -32,6 +32,19 @@ public sealed class UserAdministrationApiTests
         Assert.Null(app.Repository.RoleChangeRequest);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("aal1")]
+    public async Task AccountAdministrationRefusesBearerWithoutMfaAssurance(string? assurance)
+    {
+        using var app = new UsersApiFactory();
+        using var client = app.Browser(app.Token(subject: "actor", scope: "users.admin", assurance: assurance));
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/v1/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Change(client, TargetId)).StatusCode);
+        Assert.Null(app.Repository.AdministratorListRequest);
+        Assert.Null(app.Repository.RoleChangeRequest);
+    }
+
     [Fact]
     public async Task RepositoryListDenialIsAuthoritativeDespiteProviderAdministratorClaim()
     {
@@ -98,6 +111,7 @@ public sealed class UserAdministrationApiTests
     [InlineData("conflict", HttpStatusCode.Conflict, "Refresh the user list")]
     [InlineData("unchanged", HttpStatusCode.Conflict, "already has the requested role")]
     [InlineData("last-administrator", HttpStatusCode.Conflict, "last active administrator")]
+    [InlineData("provider-handover-required", HttpStatusCode.Conflict, "different active administrator must sign in with MFA")]
     [InlineData("invalid", HttpStatusCode.BadRequest, "not valid for this account")]
     [InlineData("unknown-outcome", HttpStatusCode.ServiceUnavailable, "could not be confirmed")]
     public async Task RepositoryOutcomesMapToSafePublicFailures(string code, HttpStatusCode expectedStatus, string message)

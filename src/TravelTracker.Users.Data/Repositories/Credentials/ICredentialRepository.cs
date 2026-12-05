@@ -38,9 +38,39 @@ public interface ICredentialRepository
     /**
      * Replaces the hash when the hasher asks for a stronger one or the owner changes the password.
      * @param publicId The account whose hash changes.
+     * @param expectedPasswordHash The verified current hash, protecting a newer credential.
      * @param passwordHash The new hash.
      * @param cancellationToken Cancels the save.
-     * @return A task that completes when the hash is saved.
+     * @param invalidateRecoveryCode Whether this is an explicit password change that invalidates recovery codes.
+     * @return Whether the current active credential was updated.
      */
-    Task UpdateHashAsync(Guid publicId, string passwordHash, CancellationToken cancellationToken);
+    Task<bool> TryUpdateHashAsync(Guid publicId, string expectedPasswordHash, string passwordHash,
+        CancellationToken cancellationToken, bool invalidateRecoveryCode = false);
+
+    /**
+     * Replaces the recovery code only while the verified credential is current.
+     * @param credential The active credential read before password verification.
+     * @param digest The digest of the new high-entropy code.
+     * @param cancellationToken Cancels the save.
+     * @return Whether the recovery digest was saved.
+     */
+    Task<bool> TrySetRecoveryCodeAsync(StoredCredential credential, string digest, CancellationToken cancellationToken);
+
+    /**
+     * Consumes a recovery code and sets the new password in one write.
+     * @param credential The credential read before code verification.
+     * @param passwordHash The replacement password hash.
+     * @param cancellationToken Cancels the save.
+     * @return Whether the active credential matched the supplied version and was changed.
+     */
+    Task<bool> TryRecoverAsync(StoredCredential credential, string passwordHash, CancellationToken cancellationToken);
+
+    /**
+     * Claims a verified administrator authenticator step once across Users replicas.
+     * @param credential The password credential verified for sign-in.
+     * @param timeStep The verified TOTP time counter.
+     * @param cancellationToken Cancels the write.
+     * @return Whether an active administrator's unchanged credential claimed this newer step.
+     */
+    Task<bool> TryUseAdministratorOtpAsync(StoredCredential credential, long timeStep, CancellationToken cancellationToken);
 }

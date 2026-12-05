@@ -22,6 +22,10 @@ public class SettingsProgram
     public static async Task Main(string[] args)
     {
         var builder = ApiHostBuilder.Create(args);
+        builder.AddServiceDefaults();
+        builder.AddDatabaseReadiness("Settings");
+        builder.UseHttpsDiscovery("Users:InternalBaseUrl", "users");
+        builder.AddLocalUsersTokenExchange();
         builder.Services.AddControllers();
         builder.Services.Configure<ApiBehaviorOptions>(options =>
         {
@@ -62,6 +66,7 @@ public class SettingsProgram
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 
         var app = builder.Build();
+        app.UseApiHttpSecurity();
         if (app.Environment.IsProduction())
             builder.RequireDatabaseConnection("Settings");
         builder.ValidateUsersDependency();
@@ -89,6 +94,7 @@ public class SettingsProgram
         app.UseAuthorization();
         app.UseMiddleware<SettingsAccessMiddleware>();
         app.MapControllers();
+        app.MapDefaultEndpoints();
         await app.RunAsync();
     }
 }

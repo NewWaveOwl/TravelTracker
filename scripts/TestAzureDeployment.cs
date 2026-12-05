@@ -1,8 +1,11 @@
 #!/usr/bin/env dotnet
 #:property PublishAot=false
 #:include ../deploy/azure/ServiceSession.cs
+#:include ../deploy/azure/AzureDeploymentMode.cs
+#:include ../deploy/azure/ReleaseMigrations.cs
 
 using System.Buffers.Text;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
@@ -93,7 +96,74 @@ foreach (var scenario in scenarios)
     }
 }
 Console.WriteLine($"{passed} passed, {failed} failed.");
-return failed == 0 ? 0 : 1;
+if (failed != 0)
+    return 1;
+
+if (AzureDeploymentMode.AllowsLegacyDeployment("aspire") || AzureDeploymentMode.AllowsLegacyDeployment("unknown") ||
+    !AzureDeploymentMode.AllowsLegacyDeployment(null) || !AzureDeploymentMode.AllowsLegacyDeployment("legacy"))
+    throw new InvalidOperationException("The Azure cutover marker must block legacy deployment and refresh.");
+
+var repositories = new Dictionary<string, string>
+{
+    ["traveltracker-users"] = "fixture.azurecr.io/traveltracker-users:",
+    ["traveltracker-frontend"] = "fixture.azurecr.io/traveltracker-frontend:"
+};
+var users = new { name = "traveltracker-users", state = "Succeeded", latest = "users--002", ready = "users--002",
+    mode = "Single", images = new[] { repositories["traveltracker-users"] + "new-live-tag" }, probes = new[] { "/health" } };
+var frontend = users with { name = "traveltracker-frontend", latest = "frontend--002", ready = "frontend--002",
+    images = [repositories["traveltracker-frontend"] + "new-live-tag"], probes = ["/"] };
+var legacy = AzureDeploymentMode.ReadLegacyRevisions(Inventory(users, frontend), repositories);
+if (legacy is null || legacy.Count != 2 || legacy[users.name] != users.latest || legacy[frontend.name] != frontend.latest)
+    throw new InvalidOperationException("Azure legacy refresh must use the live ready revisions.");
+
+foreach (var (name, inventory) in new[]
+{
+    ("mixed Aspire template", Inventory(users, frontend with { probes = ["/ready"] })),
+    ("Aspire image before readiness", Inventory(users with { images = ["fixture.azurecr.io/users:new"] }, frontend)),
+    ("partially provisioned group", Inventory(users)),
+    ("revision in progress", Inventory(users with { ready = "users--001" }, frontend))
+})
+{
+    if (AzureDeploymentMode.ReadLegacyRevisions(inventory, repositories) is not null)
+        throw new InvalidOperationException($"Azure legacy refresh accepted {name}.");
+    Console.WriteLine($"PASS rejects {name}");
+}
+
+var configuredUserApp = JsonSerializer.SerializeToElement(new
+{
+    provider = new[] { origin },
+    subject = new[] { subject },
+    secretNames = new[] { "publishable-key", "database", "database-certificate" }
+});
+string[] usersSecretNames = ["publishable-key", "database", "database-certificate"];
+if (!AzureDeploymentMode.MatchesRefreshConfiguration(configuredUserApp, "Users", origin, "", subject, usersSecretNames) ||
+    AzureDeploymentMode.MatchesRefreshConfiguration(configuredUserApp, "Users", origin, "", Guid.Empty.ToString(), usersSecretNames) ||
+    AzureDeploymentMode.MatchesRefreshConfiguration(configuredUserApp, "Users", "https://other.supabase.test", "", subject, usersSecretNames) ||
+    AzureDeploymentMode.MatchesRefreshConfiguration(configuredUserApp, "Users", origin, "", subject, ["publishable-key"]))
+    throw new InvalidOperationException("Azure refresh must preserve the live provider, service identity and secret bindings.");
+Console.WriteLine("PASS Azure mode and credential binding guards");
+
+var usersMigrations = ReleaseMigrations.Read(Path.Combine("src", "TravelTracker.Users.Data", "Migrations"));
+foreach (var id in new[] { "20261119212111_PasswordCredentials", "20261120022021_UsernameAsLogin",
+    "20261203090000_SharedLoginThrottle", "20261203172229_PasswordRecoveryCode", "20261203172752_AdministratorOtpReplayGuard" })
+{
+    if (!usersMigrations.Contains(id))
+        throw new InvalidOperationException($"Azure preflight did not inventory {id}.");
+}
+Console.WriteLine("PASS live legacy revision inventory and security migrations");
+
+var deploy = new ProcessStartInfo("dotnet") { RedirectStandardError = true };
+foreach (var argument in new[] { "run", "--file", "deploy/azure/DeployDemo.cs", "--", "--apply-migrations", "--routing-url", "https://routing.example.test" })
+    deploy.ArgumentList.Add(argument);
+using var deployment = Process.Start(deploy) ?? throw new InvalidOperationException("Could not start the deployment guard test.");
+var errorOutput = await deployment.StandardError.ReadToEndAsync();
+await deployment.WaitForExitAsync();
+if (deployment.ExitCode != 2 || !errorOutput.Contains("preserve Users rollback compatibility", StringComparison.Ordinal))
+    throw new InvalidOperationException("Legacy deployment must refuse automatic migrations before connecting to Azure.");
+Console.WriteLine("PASS rejects automatic Azure migrations before connecting to Azure");
+return 0;
+
+static JsonElement Inventory(params object[] apps) => JsonSerializer.SerializeToElement(new { next = (string?)null, apps });
 
 static string Encode(byte[] bytes) => Base64Url.EncodeToString(bytes);
 

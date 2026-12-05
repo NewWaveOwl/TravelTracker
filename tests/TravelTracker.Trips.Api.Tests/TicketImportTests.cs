@@ -357,10 +357,13 @@ public sealed class TicketImportTests
         using var client = host.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", factory.CreateToken());
         var first = Upload(client, trip.TripId, TicketPdfFixture.Build());
-        var second = Upload(client, trip.TripId, TicketPdfFixture.Build());
+        Task<HttpResponseMessage> second;
         try
         {
-            await parser.BothEntered.WaitAsync(TimeSpan.FromSeconds(5));
+            // Let the first request finish initial service discovery before holding two parser calls.
+            await parser.FirstEntered.WaitAsync(TimeSpan.FromSeconds(15));
+            second = Upload(client, trip.TripId, TicketPdfFixture.Build());
+            await parser.BothEntered.WaitAsync(TimeSpan.FromSeconds(15));
             Assert.Equal(HttpStatusCode.TooManyRequests, (await Upload(client, trip.TripId, TicketPdfFixture.Build())).StatusCode);
         }
         finally { parser.Dispose(); }

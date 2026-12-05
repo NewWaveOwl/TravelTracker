@@ -29,11 +29,11 @@ else
         }
         else if (Error is not null && Supabase)
         {
-            <p role="alert">@(Register ? "Registration could not be completed. Check your email and matching passwords (at least 8 characters), or try signing in." : "Sign-in failed. Check your email and password, and confirm your email before signing in.")</p>
+            <p role="alert">@(Register ? "Registration could not be completed. Check your email and matching passwords (at least 8 characters), or try signing in." : "Sign-in failed. Check your email and password, confirm your email, and enter your authenticator code if you use one.")</p>
         }
         else if (Error is not null)
         {
-            <p role="alert">@(Register ? "Registration could not be completed. Check your username (3 to 32 letters, numbers, periods, underscores or hyphens) and matching passwords (at least 6 characters), or try signing in if you already have an account." : "Sign-in failed. Check your username and password.")</p>
+            <p role="alert">@(Register ? "Registration could not be completed. Check your username (3 to 32 letters, numbers, periods, underscores or hyphens) and matching passwords (at least 12 characters), or try signing in if you already have an account." : "Sign-in failed. Check your username and password, and enter your authenticator code if you use one.")</p>
         }
         @if (Message == "confirmation")
         {
@@ -42,6 +42,14 @@ else
         else if (Message == "confirmed")
         {
             <p role="status">Your email is confirmed. Sign in to continue.</p>
+        }
+        else if (Message == "registration" && !Supabase)
+        {
+            <p role="status">Registration received. Sign in with your username and password.</p>
+        }
+        else if (Message == "password-reset" && !Supabase)
+        {
+            <p role="status">Your password changed. Sign in with the new password.</p>
         }
         <form method="post" action="@(Register ? "/auth/register" : "/auth/login")">
             <AntiforgeryToken />
@@ -68,10 +76,24 @@ else
                     <input id="sign-in-confirmation" name="passwordConfirmation" type="password" autocomplete="new-password" minlength="@MinimumPasswordLength" maxlength="128" required />
                 </div>
             }
+            @if (!Register)
+            {
+                <div class="profile-field">
+                    <label for="sign-in-authenticator">Authenticator code (administrators)</label>
+                    <input id="sign-in-authenticator" name="authenticatorCode" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" />
+                </div>
+            }
             <button type="submit">@(Register ? "Create account" : "Sign in")</button>
         </form>
         <p><a href="@(Register ? "/sign-in" : "/sign-in?mode=register")">@(Register ? "Already have an account? Sign in" : "Create an account")</a></p>
-        <p class="auth-recovery">Need to reset your password? Contact the project administrator for account recovery.</p>
+        @if (Supabase)
+        {
+            <p class="auth-recovery">Need to reset your password? Contact the project administrator for account recovery.</p>
+        }
+        else
+        {
+            <p><a href="/reset-password">Reset your password</a></p>
+        }
         <p><a href="/">Back to TravelTracker</a></p>
     </section>
 }
@@ -84,5 +106,5 @@ else
     [SupplyParameterFromQuery(Name = "message")] public string? Message { get; set; }
     bool Register => Mode == "register";
     bool Supabase => Setup.Supabase is not null;
-    string MinimumPasswordLength => Supabase ? "8" : "6";
+    string MinimumPasswordLength => Supabase ? "8" : TravelTracker.Frontend.Features.Users.PasswordChangeModel.MinimumLength.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }

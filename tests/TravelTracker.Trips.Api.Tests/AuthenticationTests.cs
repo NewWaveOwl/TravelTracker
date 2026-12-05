@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
 using TravelTracker.Trips.Api.Tests.Support;
 
 namespace TravelTracker.Trips.Api.Tests;
@@ -109,5 +111,41 @@ public sealed class AuthenticationTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains("\"service\":\"Trips\"", await response.Content.ReadAsStringAsync());
         Assert.Empty(factory.Upstream.Calls);
+    }
+
+    [Fact]
+    public async Task MissingDatabase_FailsReadinessButAllowsAnonymousLiveness()
+    {
+        using var original = new TripsApiFactory();
+        using var factory = original.WithWebHostBuilder(host => host.ConfigureAppConfiguration((_, settings) =>
+            settings.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Trips"] = "" })));
+        using var client = factory.CreateClient();
+
+        using var ready = await client.GetAsync("/ready");
+        using var alive = await client.GetAsync("/alive");
+        using var health = await client.GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, ready.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, alive.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        Assert.Empty(original.Upstream.Calls);
+    }
+
+    [Fact]
+    public void Production_MissingDatabaseStillFailsStartup()
+    {
+        using var original = new TripsApiFactory();
+        using var factory = original.WithWebHostBuilder(host =>
+        {
+            host.UseEnvironment("Production");
+            host.UseSetting("TripReferences:AccommodationsBaseUrl", "https://upstream.example.test/");
+            host.UseSetting("TripReferences:AttractionsBaseUrl", "https://upstream.example.test/");
+            host.UseSetting("TripReferences:TransportBaseUrl", "https://upstream.example.test/");
+            host.ConfigureAppConfiguration((_, settings) =>
+                settings.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Trips"] = "" }));
+        });
+
+        var failure = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+        Assert.Contains("ConnectionStrings:Trips is required.", failure.Message);
     }
 }

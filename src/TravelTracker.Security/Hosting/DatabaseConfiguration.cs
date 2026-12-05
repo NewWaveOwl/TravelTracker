@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 
 namespace TravelTracker.Security.Hosting;
@@ -9,16 +11,44 @@ namespace TravelTracker.Security.Hosting;
 public static class DatabaseConfiguration
 {
     /**
+     * Checks the owning PostgreSQL database without pinning the startup builder or exposing provider exceptions through diagnostics.
+     * @param builder The API host.
+     * @param service The service connection string name.
+     */
+    public static void AddDatabaseReadiness(this WebApplicationBuilder builder, string service)
+    {
+        builder.Services.AddHealthChecks().Add(new HealthCheckRegistration(
+            "postgres",
+            provider => new PostgresReadinessCheck(
+                provider.GetRequiredService<IConfiguration>(),
+                provider.GetRequiredService<IHostEnvironment>(),
+                service),
+            failureStatus: null,
+            tags: null,
+            timeout: TimeSpan.FromSeconds(5)));
+    }
+
+    /**
      * Reads a service connection before startup, with certificate verification required in Production.
      * @param builder The owning host and its effective server configuration.
      * @param service The service's configuration key.
      * @return The validated connection string, for use only by Npgsql.
      */
-    public static string RequireDatabaseConnection(this WebApplicationBuilder builder, string service)
+    public static string RequireDatabaseConnection(this WebApplicationBuilder builder, string service) =>
+        RequireDatabaseConnection(builder.Configuration, builder.Environment, service);
+
+    /**
+     * Reads and validates a service connection using resolved host services.
+     * @param configuration The effective host configuration.
+     * @param environment The active host environment.
+     * @param service The service's configuration key.
+     * @return The validated connection string, for use only by Npgsql.
+     */
+    public static string RequireDatabaseConnection(IConfiguration configuration, IHostEnvironment environment, string service)
     {
         var key = $"ConnectionStrings:{service}";
-        var production = builder.Environment.IsProduction();
-        var value = builder.Configuration.GetConnectionString(service);
+        var production = environment.IsProduction();
+        var value = configuration.GetConnectionString(service);
         if (string.IsNullOrWhiteSpace(value))
             throw new InvalidOperationException($"{key} is required.");
 
@@ -39,7 +69,7 @@ public static class DatabaseConfiguration
         if (production && (connection.SslMode != SslMode.VerifyFull ||
             string.IsNullOrWhiteSpace(connection.Database) || string.IsNullOrWhiteSpace(connection.Username)))
             throw new InvalidOperationException($"{key} must specify Database, Username and SSL Mode=VerifyFull in Production.");
-        if (production && builder.Configuration.ReadDatabaseFlag("Database:SeedExamples"))
+        if (production && configuration.ReadDatabaseFlag("Database:SeedExamples"))
             throw new InvalidOperationException("Database:SeedExamples must be disabled in Production.");
         return value;
     }
@@ -77,6 +107,25 @@ public static class DatabaseConfiguration
         {
             throw new InvalidOperationException(
                 $"Database initialization failed ({failure.GetType().Name}). Check the connection, schema permissions and migrations.");
+        }
+    }
+
+    private sealed class PostgresReadinessCheck(IConfiguration configuration, IHostEnvironment environment, string service) : IHealthCheck
+    {
+        public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                await using var connection = new NpgsqlConnection(RequireDatabaseConnection(configuration, environment, service));
+                await connection.OpenAsync(cancellationToken);
+                await using var query = new NpgsqlCommand("SELECT 1", connection);
+                await query.ExecuteScalarAsync(cancellationToken);
+                return HealthCheckResult.Healthy();
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                return HealthCheckResult.Unhealthy("Database is unavailable.");
+            }
         }
     }
 }

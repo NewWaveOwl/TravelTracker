@@ -32,6 +32,8 @@ the account concurrency token in the same save as the picture write. The
 profile-picture migration creates this table without changing existing
 accounts or identity mappings. Rolling it back drops saved pictures.
 
+The Users database also stores one-use password recovery digests and the shared login attempt window. Profile updates and picture writes save their audit event atomically in `AdministratorAudit`. See [security monitoring](security-monitoring.md) for audit fields and centralized logging.
+
 ## Accommodations persistence
 
 `TravelTracker.Accommodations.Data` references its service-owned Domain and EF Core/Npgsql. Its initial migration creates the `Accommodations` catalogue table with a UUID primary key, name, address, decimal coordinates, validated owner issuer/subject and `IsShared`. Database checks enforce nonblank names, coordinate ranges and nonblank owner identity. The repository applies private/shared visibility predicates in PostgreSQL before materializing search or detail results. The Accommodations database is separate from the historical shared schema and every other service database. Configure `ConnectionStrings:Accommodations`; migrations are opt-in at startup through `Database:ApplyMigrations`.

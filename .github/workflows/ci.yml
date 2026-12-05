@@ -3,12 +3,68 @@ name: ci
 on:
   pull_request:
 
+permissions:
+  contents: read
+
 # cancel superseded runs so only the newest commit burns runner time
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  aspire-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Prepare the test AppHost and local HTTPS trust
+        run: |
+          dotnet tool install Aspire.Cli --version 17.0.0 --tool-path "$RUNNER_TEMP/aspire-cli"
+          echo "$RUNNER_TEMP/aspire-cli" >> "$GITHUB_PATH"
+          dotnet dev-certs https
+          mkdir -p "$RUNNER_TEMP/traveltracker-trust"
+          dotnet dev-certs https --export-path "$RUNNER_TEMP/traveltracker-trust/localhost.pem" --format Pem
+          openssl rehash "$RUNNER_TEMP/traveltracker-trust"
+          echo "SSL_CERT_DIR=$RUNNER_TEMP/traveltracker-trust:/etc/ssl/certs" >> "$GITHUB_ENV"
+      - name: Exercise the frontend, API and discovery through the real AppHost
+        run: dotnet test tests/TravelTracker.AppHost.Tests/TravelTracker.AppHost.Tests.csproj --configuration Release -p:RestoreLockedMode=true
+
+  cloud-templates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Publish Aspire Azure templates
+        env:
+          RestoreLockedMode: "true"
+        run: |
+          dotnet tool install Aspire.Cli --version 17.0.0 --tool-path "$RUNNER_TEMP/aspire-cli"
+          "$RUNNER_TEMP/aspire-cli/aspire" publish --apphost src/TravelTracker.AppHost/TravelTracker.AppHost.csproj --non-interactive -o "$RUNNER_TEMP/azure-templates"
+      - name: Verify Azure ingress, readiness and secret references
+        shell: pwsh
+        run: |
+          az bicep install --only-show-errors
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/TestAspireCloud.ps1 -TemplateDirectory "$env:RUNNER_TEMP/azure-templates"
+      - name: Verify Azure session, deployment mode, and migration inventory
+        run: |
+          dotnet run --file scripts/TestAzureDeployment.cs
+          dotnet run --file deploy/azure/DeployDemo.cs -- --help
+
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -20,7 +76,7 @@ jobs:
       TRAVELTRACKER_TEST_POSTGRES: Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres
     services:
       postgres:
-        image: postgres:17
+        image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
@@ -31,20 +87,45 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check tracked configuration for credentials
+        shell: pwsh
+        run: ./scripts/TestTrackedConfiguration.ps1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
       - name: Browser interaction regression tests
         run: node --test tests/TravelTracker.Frontend.Tests/TripSaveKeyboardTests.mjs tests/TravelTracker.Frontend.Tests/TripMapCanvasKeyboardTests.mjs tests/TravelTracker.Frontend.Tests/MovablePanelTests.cjs tests/TravelTracker.Frontend.Tests/TripDateRangePickerKeyboardTests.mjs tests/TravelTracker.Frontend.Tests/Browser/tripSaveShortcut.test.mjs
-      - uses: actions/setup-dotnet@v6
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: 11.0.x
+          global-json-file: global.json
           cache: true
-          cache-dependency-path: "**/*.csproj"
+          cache-dependency-path: "**/packages.lock.json"
+      - name: Require a committed NuGet lockfile for each project
+        run: |
+          while IFS= read -r -d '' project; do
+            git ls-files --error-unmatch "$(dirname "$project")/packages.lock.json" >/dev/null
+          done < <(git ls-files -z -- '*.csproj')
+      - name: Restore locked packages and audit direct and transitive dependencies
+        run: |
+          dotnet restore TravelTracker.slnx --locked-mode -p:Configuration=Release -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low
+          dotnet restore TravelTracker.Tests.slnx --locked-mode -p:Configuration=Release -p:NuGetAudit=true -p:NuGetAuditMode=all -p:NuGetAuditLevel=low
+      - name: Build and validate the CycloneDX dependency inventory
+        run: |
+          dotnet tool install CycloneDX --version 6.3.2 --tool-path "$RUNNER_TEMP/cyclonedx" --configfile NuGet.Config
+          "$RUNNER_TEMP/cyclonedx/dotnet-CycloneDX" TravelTracker.slnx --output "$RUNNER_TEMP/sbom" --output-format Json --configuration Release --disable-package-restore --exclude-test-projects --set-name TravelTracker
+          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.7" and (.components | length > 0) and all(.components[]; (.purl // "") | startswith("pkg:nuget/"))' "$RUNNER_TEMP/sbom/bom.json"
+      - name: Publish the dependency inventory
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: traveltracker-nuget-sbom
+          path: ${{ runner.temp }}/sbom/bom.json
+          if-no-files-found: error
       - name: Build (warnings fail the build)
-        run: dotnet build TravelTracker.Tests.slnx --configuration Release
+        run: dotnet build TravelTracker.Tests.slnx --configuration Release --no-restore
       - name: Smoke test each service host alone (every other host stopped)
         env:
           SMOKE_LOGS: smoke-logs
@@ -63,9 +144,9 @@ jobs:
       - name: Application and domain tests (EF InMemory, no PostgreSQL connection)
         env:
           TRAVELTRACKER_TEST_POSTGRES: ""
-        run: dotnet test TravelTracker.Tests.slnx --configuration Release --no-build --filter "Category!=PostgreSQL" --logger "trx;LogFilePrefix=application" --results-directory test-results
+        run: dotnet test TravelTracker.Tests.slnx --configuration Release --no-build --no-restore --filter "Category!=PostgreSQL" --logger "trx;LogFilePrefix=application" --results-directory test-results
       - name: PostgreSQL relational tests
-        run: dotnet test TravelTracker.Tests.slnx --configuration Release --no-build --filter "Category=PostgreSQL" --logger "trx;LogFilePrefix=postgresql" --results-directory test-results
+        run: dotnet test TravelTracker.Tests.slnx --configuration Release --no-build --no-restore --filter "Category=PostgreSQL" --logger "trx;LogFilePrefix=postgresql" --results-directory test-results
       - name: Supabase access-token hook permissions (disposable database)
         env:
           PGHOST: 127.0.0.1
@@ -78,7 +159,7 @@ jobs:
           trap 'dropdb --if-exists "$database"' EXIT
           psql -X -v ON_ERROR_STOP=1 -d "$database" -f scripts/TestSupabaseAuthHook.sql
       # publish results even when tests fail so reviewers can inspect them
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: test-results

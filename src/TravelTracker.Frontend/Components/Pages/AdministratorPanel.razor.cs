@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using TravelTracker.Frontend.Api;
 using TravelTracker.Frontend.Api.Users;
+using TravelTracker.Frontend.Auth;
 using TravelTracker.Frontend.Services;
 
 namespace TravelTracker.Frontend.Components.Pages;
@@ -9,6 +10,7 @@ namespace TravelTracker.Frontend.Components.Pages;
 /** Lists only service-authorized registered users and confirms audited role changes through public HTTP contracts. */
 public partial class AdministratorPanel : IDisposable
 {
+    [Inject] AuthSetup Setup { get; set; } = default!;
     [Inject] UsersClient Client { get; set; } = default!;
     [Inject] AdminAccessState Access { get; set; } = default!;
     [Inject] AuthenticationStateProvider Authentication { get; set; } = default!;
@@ -86,12 +88,15 @@ public partial class AdministratorPanel : IDisposable
      */
     static string AccountLabel(UserProfile user) => user.Username ?? user.UserId.ToString();
 
+    bool RequiresProviderHandover(UserProfile user) =>
+        Setup.Supabase is not null && user.Role == AdminAccessState.AdministratorRole && user.UserId == me?.PublicId;
+
     bool LastActiveAdministrator(UserProfile user) => user is { Role: AdminAccessState.AdministratorRole, Status: AdminAccessState.ActiveStatus } && users.Count(candidate => candidate is { Role: AdminAccessState.AdministratorRole, Status: AdminAccessState.ActiveStatus }) <= 1;
     static bool InactiveTraveller(UserProfile user) => user.Role != AdminAccessState.AdministratorRole && user.Status != AdminAccessState.ActiveStatus;
 
     void BeginChange(UserProfile user)
     {
-        if (!allowed || busy || LastActiveAdministrator(user) || InactiveTraveller(user)) return;
+        if (!allowed || busy || RequiresProviderHandover(user) || LastActiveAdministrator(user) || InactiveTraveller(user)) return;
         target = user; reason = ""; error = null; status = null; focusConfirmation = true;
     }
 

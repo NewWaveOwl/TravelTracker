@@ -74,12 +74,13 @@ internal sealed class ApiFactory : WebApplicationFactory<TravelTracker.Attractio
      * @return A serialized bearer token for the real validation handler.
      */
     internal string CreateToken(string? scopes = "catalogue.read catalogue.write", string? failure = null,
-        string? claimType = null, int? lifetimeOffsetSeconds = null, string subject = "test-traveller")
+        string? claimType = null, int? lifetimeOffsetSeconds = null, string subject = "test-traveller", string? assurance = "aal2")
     {
         if (failure == "malformed") return "M4_TOKEN_SENTINEL_malformed";
         using var otherKey = RSA.Create(2048);
         var now = DateTime.UtcNow;
         var claims = new List<Claim>();
+        if (assurance is not null) claims.Add(new Claim("aal", assurance));
         if (failure != "missing-sub") claims.Add(new Claim("sub", failure == "empty-sub" ? " " : subject));
         if (scopes is not null)
             foreach (var value in failure == "repeated-scopes" ? scopes.Split(' ') : new[] { scopes })

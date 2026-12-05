@@ -33,7 +33,7 @@ internal sealed class JourneyIdentity : HttpMessageHandler
     internal string CreateToken(string subject, string? scopes, string? failure = null)
     {
         using var otherKey = RSA.Create(2048);
-        var claims = new List<Claim> { new("sub", subject) };
+        var claims = new List<Claim> { new("sub", subject), new("aal", "aal2") };
         if (scopes is not null) claims.Add(new Claim("scope", scopes));
         var now = DateTime.UtcNow;
         var credentials = new SigningCredentials(

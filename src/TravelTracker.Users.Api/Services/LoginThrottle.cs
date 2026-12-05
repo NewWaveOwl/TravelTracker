@@ -1,92 +1,59 @@
+using System.Security.Cryptography;
+using System.Text;
+using TravelTracker.Users.Data.Repositories.Credentials;
+
 namespace TravelTracker.Users.Api.Services;
 
 /**
- * Locks a username after repeated failed sign-ins, so spreading guesses across addresses does not get around the per-address limit.
- * Unknown usernames count too, so a lockout reveals nothing about which accounts exist. State is in memory and per instance.
+ * Locks a username after repeated sign-in failures, across Users API instances.
  * @param timeProvider Supplies the clock.
+ * @param store Persists failure windows in the Users database.
  */
-public sealed class LoginThrottle(TimeProvider timeProvider)
+public sealed class LoginThrottle(TimeProvider timeProvider, ILoginThrottleStore store)
 {
     /** Failed attempts allowed inside the lock duration before the username locks. */
     public const int MaxFailures = 5;
 
-    /** The window the failures are counted in, and so how long a username stays locked at most. */
+    /** The duration of the failure window and of a new lock. */
     public static readonly TimeSpan LockDuration = TimeSpan.FromMinutes(15);
 
-    private const int MaxTrackedUsernames = 10_000;
-
-    private readonly object gate = new();
-    private readonly Dictionary<string, Entry> entries = new();
-
     /**
-     * Reports whether a username is currently locked.
+     * Reserves an attempt before validating a credential, across all Users replicas.
      * @param username The submitted username.
+     * @param cancellationToken Cancels the reservation.
      * @return The time left on the lock, or null when sign-in may proceed.
      */
-    public TimeSpan? RetryAfter(string username)
+    public Task<TimeSpan?> TryBeginAsync(string username, CancellationToken cancellationToken) =>
+        ReserveAsync(Key(username), cancellationToken);
+
+    /**
+     * Reserves a password confirmation independently from sign-in attempts.
+     * @param accountId The public ID from the authenticated account record.
+     * @param cancellationToken Cancels the reservation.
+     * @return The time left on the lock, or null when confirmation may proceed.
+     */
+    public Task<TimeSpan?> TryBeginPasswordConfirmationAsync(Guid accountId, CancellationToken cancellationToken) =>
+        ReserveAsync(Key($"password-confirmation:{accountId:N}"), cancellationToken);
+
+    private async Task<TimeSpan?> ReserveAsync(string key, CancellationToken cancellationToken)
     {
-        lock (gate)
-        {
-            if (!entries.TryGetValue(Key(username), out var entry)) return null;
-            var remaining = entry.LockedUntil - timeProvider.GetUtcNow();
-            return remaining > TimeSpan.Zero ? remaining : null;
-        }
+        if (await store.TryReserveAsync(key, timeProvider.GetUtcNow(), LockDuration, MaxFailures, cancellationToken))
+            return null;
+
+        var lockedUntil = await store.ReadLockAsync(key, cancellationToken);
+        var remaining = lockedUntil - timeProvider.GetUtcNow();
+        return remaining > TimeSpan.Zero ? remaining : TimeSpan.FromSeconds(1);
     }
 
     /**
-     * Counts a failed sign-in. The username locks for the lock duration once it has MaxFailures failures inside that window.
-     * @param username The submitted username.
+     * Clears failures after successful authentication.
+     * @param username The authenticated username.
+     * @param cancellationToken Cancels the write.
+     * @return Completion when the shared store clears the failures.
      */
-    public void RecordFailure(string username)
-    {
-        lock (gate)
-        {
-            var now = timeProvider.GetUtcNow();
-            var key = Key(username);
-            if (!entries.TryGetValue(key, out var entry))
-            {
-                if (entries.Count >= MaxTrackedUsernames) MakeRoom(now);
-                // ponytail: only if every tracked username is locked, so a new one goes uncounted; the per-address limit still applies
-                if (entries.Count >= MaxTrackedUsernames) return;
-                entries[key] = entry = new Entry();
-            }
-            while (entry.Failures.Count > 0 && now - entry.Failures.Peek() >= LockDuration) entry.Failures.Dequeue();
-            entry.Failures.Enqueue(now);
-            if (entry.Failures.Count > MaxFailures) entry.Failures.Dequeue();
-            if (entry.Failures.Count == MaxFailures) entry.LockedUntil = now + LockDuration;
-        }
-    }
+    public Task ResetAsync(string username, CancellationToken cancellationToken) =>
+        store.ClearAsync(Key(username), cancellationToken);
 
-    /**
-     * Forgets a username's failures after a successful sign-in.
-     * @param username The submitted username.
-     */
-    public void Reset(string username)
-    {
-        lock (gate)
-            entries.Remove(Key(username));
-    }
-
-    // drops expired entries, then the quietest unlocked one if that was not enough; locked usernames are never evicted
-    private void MakeRoom(DateTimeOffset now)
-    {
-        string? quietest = null;
-        var quietestFailure = DateTimeOffset.MaxValue;
-        foreach (var (key, entry) in entries.ToList())
-        {
-            var lastFailure = entry.Failures.Count > 0 ? entry.Failures.Last() : DateTimeOffset.MinValue;
-            if (entry.LockedUntil > now) continue;
-            if (now - lastFailure >= LockDuration) entries.Remove(key);
-            else if (lastFailure < quietestFailure) (quietest, quietestFailure) = (key, lastFailure);
-        }
-        if (entries.Count >= MaxTrackedUsernames && quietest is not null) entries.Remove(quietest);
-    }
-
-    private static string Key(string username) => username.Trim().ToUpperInvariant();
-
-    private sealed class Entry
-    {
-        public readonly Queue<DateTimeOffset> Failures = new();
-        public DateTimeOffset LockedUntil;
-    }
+    private static string Key(string username) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(username.Trim().ToUpperInvariant())));
 }

@@ -8,6 +8,7 @@
     <NoWarn>$(NoWarn);BL0013;BL0016;AD0001</NoWarn>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../TravelTracker.ServiceDefaults/TravelTracker.ServiceDefaults.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.0" />
   </ItemGroup>
 </Project>

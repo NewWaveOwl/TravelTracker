@@ -95,9 +95,11 @@ public sealed class EfUserRepository(IDbContextFactory<UsersDbContext> factory, 
      * @param expectedRole Expected saved role to detect stale edits.
      * @param reason Written reason for the transition.
      * @param cancellationToken Request cancellation.
+     * @param hasLocalMfa Checks configured seed readiness for built-in sign-in. A null predicate requires the provider-authorized actor to remain after a demotion.
      * @return Categorized result; unchanged and rejected requests create no audit.
      */
-    public async Task<UserRoleChangeResult> ChangeRoleAsync(string actorIssuer, string actorSubject, Guid targetId, string role, string expectedRole, string reason, CancellationToken cancellationToken)
+    public async Task<UserRoleChangeResult> ChangeRoleAsync(string actorIssuer, string actorSubject, Guid targetId, string role,
+        string expectedRole, string reason, CancellationToken cancellationToken, Func<Guid, bool>? hasLocalMfa = null)
     {
         if (role is not ("traveller" or "administrator") || expectedRole is not ("traveller" or "administrator") ||
             targetId == Guid.Empty || string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 500)
@@ -112,9 +114,25 @@ public sealed class EfUserRepository(IDbContextFactory<UsersDbContext> factory, 
         if (target.Role != expectedRole) return new("conflict", null);
         if (target.Role == role) return new("unchanged", null);
         if (role == "administrator" && target.Status != "active") return new("invalid", null);
-        if (target.Role == "administrator" && target.Status == "active" && role == "traveller" &&
-            await database.Accounts.CountAsync(entry => entry.Role == "administrator" && entry.Status == "active", cancellationToken) <= 1)
-            return new("last-administrator", null);
+        if (role == "administrator" && hasLocalMfa is not null &&
+            (target.Issuer != actorIssuer || target.PasswordHash is null || !hasLocalMfa(target.PublicId)))
+            return new("mfa-required", null);
+        if (target.Role == "administrator" && target.Status == "active" && role == "traveller")
+        {
+            if (hasLocalMfa is null)
+            {
+                // The current request proves the remaining actor's configured issuer, administrator scope
+                // and MFA. Stored roles provide no such evidence for another provider account.
+                if (actor.PublicId == targetId) return new("provider-handover-required", null);
+            }
+            else
+            {
+                var replacements = await database.Accounts.Where(entry => entry.Role == "administrator" &&
+                    entry.Status == "active" && entry.PublicId != targetId && entry.Issuer == actorIssuer &&
+                    entry.PasswordHash != null).Select(entry => entry.PublicId).ToListAsync(cancellationToken);
+                if (!replacements.Any(hasLocalMfa)) return new("last-administrator", null);
+            }
+        }
         var previous = target.Role;
         target.Role = role;
         target.ConcurrencyToken = Guid.NewGuid();

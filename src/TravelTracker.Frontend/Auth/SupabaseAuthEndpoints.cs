@@ -33,7 +33,7 @@ public static class SupabaseAuthEndpoints
             options.LoginPath = "/auth/login";
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
-            options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
+            options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
             options.SlidingExpiration = false;
             options.Events.OnValidatePrincipal = async context =>
             {
@@ -186,11 +186,17 @@ public static class SupabaseAuthEndpoints
         var form = await context.Request.ReadFormAsync(context.RequestAborted);
         var email = form["email"].ToString().Trim();
         var password = form["password"].ToString();
-        if (!ValidCredentials(email, password)) return Results.Redirect("/sign-in?error=credentials");
+        var code = form["authenticatorCode"].ToString().Trim();
+        if (!ValidCredentials(email, password) || (code.Length != 0 && (code.Length != 6 || !code.All(char.IsAsciiDigit))))
+            return Results.Redirect("/sign-in?error=credentials");
         try
         {
-            var session = await auth.SignInAsync(email, password, context.RequestAborted);
-            if (session is null) return Results.Redirect("/sign-in?error=credentials");
+            var session = await auth.SignInAsync(email, password, context.RequestAborted, code.Length == 0 ? null : code);
+            if (session is null)
+            {
+                Logger(context.RequestServices).LogWarning("Sign-in refused: Supabase credentials or identity could not be verified.");
+                return Results.Redirect("/sign-in?error=credentials");
+            }
             sessions.Revoke(SessionRegistry.IdFor(context.User));
             var identity = session.User.Identities.Single();
             // Provider claims cannot choose the frontend's token or revocation metadata.

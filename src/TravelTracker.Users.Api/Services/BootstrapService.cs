@@ -13,10 +13,11 @@ namespace TravelTracker.Users.Api.Services;
  * @param credentials Finds the account registered under the configured username (Local provider).
  * @param identities Verifies the confirmed email behind the token (Supabase provider).
  * @param repository Stores service-owned account data and the permanent bootstrap-consumed marker.
+ * @param administratorMfa Checks readiness for built-in administrator sign-in.
  * @param logger Records setup decisions without identities, usernames, emails or credentials.
  */
 public sealed class BootstrapService(IConfiguration configuration, ICredentialRepository credentials, VerifiedIdentityClient identities,
-    IUserRepository repository, ILogger<BootstrapService> logger)
+    IUserRepository repository, AdministratorMfa administratorMfa, ILogger<BootstrapService> logger)
 {
     /**
      * Provisions only the configured, verified account. Request body values can never select an identity or role.
@@ -67,6 +68,8 @@ public sealed class BootstrapService(IConfiguration configuration, ICredentialRe
                 logger.LogWarning("First-administrator setup refused: no account registered under the configured username belongs to this token.");
                 return Results.Forbid();
             }
+            if (!administratorMfa.IsConfigured(registered.Account.PublicId))
+                return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Configure an authenticator for the built-in account before administrator setup.");
         }
         var account = await repository.BootstrapAsync(issuer, subject, cancellationToken);
         if (account is null)

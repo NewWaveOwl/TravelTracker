@@ -28,7 +28,7 @@ public sealed class RoutingAndHostTests
     [Theory]
     [InlineData(null, 401)]
     [InlineData("settings.read", 403)]
-    [InlineData("catalogue.read", 200)]
+    [InlineData("catalogue.read", 403)]
     public async Task EndpointWithoutPolicy_IsStillGuardedByTheFallback(string? scopes, int status)
     {
         using var factory = new ApiFactory();

@@ -84,7 +84,7 @@ The service uses only PostgreSQL through EF Core/Npgsql. The `UserSettings` tabl
 
 These changes are in `TravelTracker.Security` and therefore apply to every API host:
 
-- Requests that match no route now return `404` for anonymous callers and for callers with any scope. Before, the fallback catalogue policy answered `401` or `403` first. Endpoints that declare no policy are still guarded by the fallback (`catalogue.read`), and `/health` stays anonymous.
+- Requests that match no route now return `404` for anonymous callers and for callers with any scope. Before, the fallback catalogue policy answered `401` or `403` first. The fallback denies matched endpoints that omit a policy, and `/health` stays anonymous.
 - Every API host builds its host with `ApiHostBuilder.Create(args)`, which anchors the content root to the application folder instead of the working directory.
 
 ## Frontend (#48)
