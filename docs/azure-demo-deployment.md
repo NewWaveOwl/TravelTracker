@@ -34,7 +34,97 @@ dotnet run --file deploy/azure/DeployDemo.cs -- --aspire-deploy --routing-url ht
 
 **Cutover and rollback.** Record the current ready revision and immutable image digest for every app. Check the seven generated app templates against Azure with resource-group what-if. After deployment, verify revised image references and readiness, public frontend sign-in, signed-out denial, save and reopen, and service-to-service authorization. To recover a failed application revision, restore its previous image and compatible configuration. Keep the production group, existing registry, certificate and hosted databases available for rollback. Resource-group deletion would also remove the existing demo. For a dedicated disposable deployment, review its resource inventory before using `aspire destroy`.
 
-On December 2 the original seven revisions were running and the public sign-in page returned HTTP 200. The Aspire templates were published and checked locally. Azure resource-group what-if succeeded for each of the seven generated app templates using placeholder secret inputs and the existing images. Each preview targeted one existing app and reported no deletes. Read-only database inspection found that Users is missing the PasswordCredentials and UsernameAsLogin migration records; all five other databases match the release. The original UsernameAsLogin migration drops three account columns. The current Azure revision remains the live baseline pending approval for the [rehearsed Users compatibility migration](users-aspire-compatibility.md).
+On December 2 the original seven revisions were running and the public sign-in page returned HTTP 200. The Aspire templates were published and checked locally. Azure resource-group what-if succeeded for each of the seven generated app templates using placeholder secret inputs and the existing images. Each preview targeted one existing app and reported no deletes. Read-only database inspection found that Users was missing the PasswordCredentials and UsernameAsLogin migration records. The other five databases matched the release. The original UsernameAsLogin migration drops three account columns. The [Users compatibility migration](users-aspire-compatibility.md) preserves the account data used by the prior revision.
+
+### December 5, 2026 cutover preflight
+
+The Release build at [51de08b](https://github.com/NewWaveOwl/TravelTracker/commit/51de08b4307b87cd35cea68dbc97cdd2871fd3f7)
+passed with zero warnings and errors. The application suite passed 1,982 tests,
+the isolated PostgreSQL suite passed 103, and all three AppHost integration
+tests passed. The AppHost tests verified discovery of all six API HTTPS
+endpoints, anonymous Trips denial, and authenticated trip history after
+registration and sign-in. The deployment helper failed with a clear diagnostic
+when the required launcher configuration was absent. See the [Aspire implementation PR](https://github.com/NewWaveOwl/TravelTracker/pull/171)
+and [its CI checks](https://github.com/NewWaveOwl/TravelTracker/actions/runs/47254608391).
+
+Aspire published the Bicep templates for all seven applications.
+TestAspireCloud.ps1 verified ingress, readiness, registry access and secure
+parameter references. Azure what-if with placeholder credentials and existing
+images targeted one existing app per template and reported no deletions.
+The seven ready revisions and their registry image digests were captured for
+rollback. The generated Users security migration SQL adds the login-throttle
+table and index and two nullable account columns.
+
+Before cutover, all seven legacy revisions reported Running and Succeeded,
+with external ingress limited to the frontend. The live sign-in page returned
+HTTP 200 over verified HTTPS. Account access while signed out required sign-in
+and returned a no-store response.
+
+### December 5, 2026 live Aspire rollout
+
+The operator authorized the existing demo cutover. A Windows user-encrypted
+backup of the five hosted Users relations restored into an isolated PostgreSQL
+17 container. The rehearsal applied the four additive migrations, verified
+both schema predicates, and confirmed that the existing data was preserved.
+The live migration subsequently passed the same schema checks. The rollback
+email columns remain present, and `UsernameAsLogin` remains pending.
+
+The deployment helper verified all six hosted database migration histories
+and the signed `users.access`-only service identity. Aspire completed all 48
+pipeline steps and deployed image tag `aspire-deploy-20261205180756` from
+[51de08b](https://github.com/NewWaveOwl/TravelTracker/commit/51de08b4307b87cd35cea68dbc97cdd2871fd3f7).
+All seven Container Apps are serving their new ready revisions. The frontend
+alone has external ingress and addresses each API through its internal HTTPS
+origin.
+
+The [live demo](https://traveltracker-frontend.politebush-89a65c90.canadacentral.azurecontainerapps.io)
+passed verified HTTPS, HTTP-to-HTTPS redirect, readiness, and signed-out account
+checks. A traveller test account signed in and loaded its profile, trip history,
+and settings, exercising the deployed Users, Trips and Settings APIs. Sign-out
+revoked access. The frontend also refused the dedicated service identity's
+traveller sign-in. See [issue #149](https://github.com/NewWaveOwl/TravelTracker/issues/149).
+
+### Published images and Azure inventory
+
+The Aspire pipeline reported **48 of 48 steps succeeded** in 3 minutes 55
+seconds. Azure reported all seven revisions healthy. The public `/ready`
+endpoint returned HTTP 200 over verified HTTPS.
+
+The release uses the Standard registry and the `traveltracker-image-pull`
+managed identity with registry-scoped `AcrPull`. The seven apps, registry,
+identity, and `traveltracker-standard` environment share the
+`rg-traveltracker-demo` resource group in Canada Central. Each app uses the
+Consumption workload profile and a maximum of one replica.
+
+All images use tag `aspire-deploy-20261205180756`.
+
+| Image repository | Ready revision | Registry digest |
+| --- | --- | --- |
+| `accommodations` | `traveltracker-accommodations--0000003` | `sha256:a590c5bc41744de46553116d0c105b444b70f973cdf2b81e15763d49e52bc778` |
+| `attractions` | `traveltracker-attractions--0000003` | `sha256:7b760f2574f42fdf2dd8709c19db8329e34f81ccab8216fe8b30641909d32d2d` |
+| `frontend` | `traveltracker-frontend--0000002` | `sha256:fbc236c1329368d38c0c0a10303529b00a949cf84b53fd20b59bd991faac946f` |
+| `settings` | `traveltracker-settings--0000003` | `sha256:8ce2a0f72274cccb0ec15b118da65161d7725722148bff33dba82ff826228b74` |
+| `transport` | `traveltracker-transport--0000003` | `sha256:f46fa2de4a9a65a4667ffe6ff6be80d8e52ce782b52778455a7e04a02b622e30` |
+| `trips` | `traveltracker-trips--0000003` | `sha256:13fc8c6a61fdb249eb23abb64bca6b6d578d8f277634cb3f02a1f8fba6c0e8cf` |
+| `users` | `traveltracker-users--0000003` | `sha256:ec7d92692ae293a4834643c8eddddd7320eaaa96c2bf440a01cfffd4f9475f38` |
+
+### Post-demo teardown
+
+Keep the deployment available for one week after the Milestone 5 demo. At the
+end of that period, review the inventory in the Azure for Students subscription
+and delete the isolated demo resource group. Deletion removes its Container
+Apps, environment, registry, and pull identity. Supabase and the Windows
+routing backend are hosted separately.
+
+```powershell
+az resource list --subscription 'Azure for Students' --resource-group rg-traveltracker-demo -o table
+az group delete --subscription 'Azure for Students' --name rg-traveltracker-demo
+az group exists --subscription 'Azure for Students' --name rg-traveltracker-demo
+```
+
+A successful teardown returns `false` from the final command. Record that
+result on [issue #182](https://github.com/NewWaveOwl/TravelTracker/issues/182).
+See the [Azure CLI resource-group documentation](https://learn.microsoft.com/en-us/cli/azure/group?view=azure-cli-latest#az-group-delete).
 
 ## Previous Bicep deployment and operating history
 
