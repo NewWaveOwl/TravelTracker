@@ -129,12 +129,19 @@ public sealed class AddressLookupTests : BunitContext
     }
 
     [Theory]
-    [InlineData(429, "busy")]
-    [InlineData(503, "unavailable")]
-    [InlineData(401, "TravelTracker project settings")]
-    public async Task FailedSearchPreservesManualAddressAndClearsSpinner(int status, string feedback)
+    [InlineData(429, false, "busy")]
+    [InlineData(503, true, "busy")]
+    [InlineData(503, false, "unavailable")]
+    [InlineData(401, false, "TravelTracker project settings")]
+    public async Task FailedSearchPreservesManualAddressAndClearsSpinner(int status, bool retryAfter, string feedback)
     {
-        var field = Render<AddressLookup>(parameters => parameters.Add(component => component.Client, Client(StubHandler.Status(status))));
+        var handler = new StubHandler((_, _) =>
+        {
+            var response = new HttpResponseMessage((HttpStatusCode)status);
+            if (retryAfter) response.Headers.RetryAfter = new(TimeSpan.FromSeconds(5));
+            return Task.FromResult(response);
+        });
+        var field = Render<AddressLookup>(parameters => parameters.Add(component => component.Client, Client(handler)));
         field.Find("input").Input("My manual address");
         await field.Find("form").TriggerEventAsync("onsubmit", EventArgs.Empty);
         Assert.Contains(feedback, field.Find("[role=status]").TextContent);

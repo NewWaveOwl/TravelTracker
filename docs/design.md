@@ -194,6 +194,7 @@ Everything the product relies on must be free for its intended use: no trials, n
 | Airport codes | Open dataset, searched locally | Choose or enter manually |
 | Hotels and attractions | Regional open map data imported into the catalogues; optional public lookup, off by default | Search local data or drop a pin |
 | Base map | Open map tiles with visible credit | List and details still work |
+| Typed street addresses | Explicit searches through the shared backend and Public Nominatim, with OpenStreetMap attribution | Enter an address or place a pin manually |
 | Route estimates | Optional self-hosted routing | Use entered times; show "estimate unavailable" |
 | Ticket reading | Text and image recognition done locally | Manual review |
 | Ratings | None | "No rating available" |

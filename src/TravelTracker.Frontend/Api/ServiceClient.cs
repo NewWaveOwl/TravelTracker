@@ -66,6 +66,9 @@ public sealed partial class ServiceClient(HttpClient httpClient, ILogger<Service
                     ? await FieldErrorsAsync(response, trips, bounded.Token) : null;
                 var code = status == 503 && (request.RequestUri.AbsolutePath is "/v1/places/search" or "/v1/places/reverse" or "/v1/routes/plan" or "/v1/routes/capabilities")
                     ? await RoutingFailureCodeAsync(response, bounded.Token, cancellationToken) : null;
+                if (code is null && (request.RequestUri.AbsolutePath is "/v1/places/search" or "/v1/places/reverse") &&
+                    (status == 429 || status == 503 && response.Headers.RetryAfter is not null))
+                    code = "address_lookup_busy";
                 var message = code == "authentication_unavailable"
                     ? "TravelTracker authentication is unavailable on the routing server. Check that its TravelTracker Supabase URL and key match this app. Manual planning remains available."
                     : trips && status == 404 ? "This trip is no longer available. Refresh your trips." : MessageFor(status);
