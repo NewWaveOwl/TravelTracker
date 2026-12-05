@@ -123,7 +123,7 @@ az group exists --subscription 'Azure for Students' --name rg-traveltracker-demo
 ```
 
 A successful teardown returns `false` from the final command. Record that
-result on [issue #165](https://github.com/NewWaveOwl/TravelTracker/issues/165).
+result on [issue #182](https://github.com/NewWaveOwl/TravelTracker/issues/182).
 See the [Azure CLI resource-group documentation](https://learn.microsoft.com/en-us/cli/azure/group?view=azure-cli-latest#az-group-delete).
 
 ## Previous Bicep deployment and operating history
