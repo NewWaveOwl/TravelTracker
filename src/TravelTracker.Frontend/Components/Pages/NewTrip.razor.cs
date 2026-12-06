@@ -57,6 +57,8 @@ public partial class NewTrip : IAsyncDisposable
     HashSet<string>? availableModeCodes;
     ElementReference plannerElement;
     Task<IJSObjectReference?>? editorShortcuts;
+    DotNetObjectReference<NewTrip>? editorReference;
+    int? focusReorderedStop;
     TripPlannerDraft draft = new();
     string mapQuality = MapQuality.Automatic;
     IReadOnlyList<TripPlaceDto> places = [];
@@ -116,6 +118,7 @@ public partial class NewTrip : IAsyncDisposable
     static string Pressed(bool active) => active ? "true" : "false";
 
     bool MapVisible => showMap;
+    bool CanReorderStops => !review && !busy && draft.Stops.Count > 1;
     string TripTitle => string.IsNullOrWhiteSpace(draft.Name) ? "Untitled trip" : draft.Name;
     bool CanUndo => !busy && undoHistory.Count > 0;
     bool HasUnsavedWork => dirty || HasUnconfirmedMarkerChanges;
@@ -192,6 +195,12 @@ public partial class NewTrip : IAsyncDisposable
         }
         if (firstRender)
             await editorShortcuts!;
+        if (focusReorderedStop is { } position)
+        {
+            focusReorderedStop = null;
+            if (editorShortcuts is not null && await editorShortcuts is { } registration)
+                await registration.InvokeVoidAsync("focusStop", position);
+        }
     }
 
     /** restores the map quality saved in this browser; only the map rendering changes, the trip draft is untouched. */
@@ -213,13 +222,15 @@ public partial class NewTrip : IAsyncDisposable
         if (await MapQualityPreferences.SetAsync(choice)) mapQuality = choice;
     }
 
-    /** @return The browser registration used to release the trip shortcut on navigation. */
+    /** @return The browser registration used to release editor interactions on navigation. */
     async Task<IJSObjectReference?> RegisterEditorShortcutsAsync()
     {
         try
         {
             await using var module = await JavaScript.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/NewTrip.razor.js");
-            return module is null ? null : await module.InvokeAsync<IJSObjectReference>("watchEditorShortcuts", plannerElement);
+            if (module is null || disposed) return null;
+            editorReference = DotNetObjectReference.Create(this);
+            return await module.InvokeAsync<IJSObjectReference>("watchEditorShortcuts", plannerElement, editorReference);
         }
         catch (JSDisconnectedException)
         {
@@ -672,6 +683,10 @@ public partial class NewTrip : IAsyncDisposable
         {
             Logger.LogWarning("Undo shortcut could not be released ({FailureType})", exception.GetType().Name);
         }
+        finally
+        {
+            editorReference?.Dispose();
+        }
     }
 
     /**
@@ -921,18 +936,36 @@ public partial class NewTrip : IAsyncDisposable
         CancelConnection();
     }
 
-    void MoveStop(int index, int offset)
+    /**
+     * Reorders an itinerary stop and keeps the selected stop and insertion point attached to their visits.
+     * @param from Current index of the moved stop.
+     * @param to Final index of the moved stop.
+     * @return A task completing after the draft and itinerary have been updated.
+     */
+    [JSInvokable]
+    public Task ReorderStop(int from, int to) => InvokeAsync(() =>
     {
-        if (review || busy || index < 0 || index >= draft.Stops.Count || index + offset < 0 || index + offset >= draft.Stops.Count)
+        if (disposed || !CanReorderStops || from == to || from < 0 || from >= draft.Stops.Count || to < 0 || to >= draft.Stops.Count)
             return;
 
         RememberEdit();
         CancelConnection();
-        draft.Swap(index, index + offset);
-        selected = index + offset;
+        draft.Move(from, to);
+        selected = PositionAfterMove(selected);
+        insertAfter = PositionAfterMove(insertAfter);
         connectionSelected = false;
         MarkEdited();
-    }
+        focusReorderedStop = to;
+        StateHasChanged();
+
+        int PositionAfterMove(int index)
+        {
+            if (index == from) return to;
+            if (from < index && index <= to) return index - 1;
+            if (to <= index && index < from) return index + 1;
+            return index;
+        }
+    });
 
     /** Moves a pin in Map View, returning from review to editing when necessary. */
     void MoveMarker((int Index, decimal Lat, decimal Lon) move)

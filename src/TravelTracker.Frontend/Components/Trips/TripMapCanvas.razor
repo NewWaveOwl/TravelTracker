@@ -17,13 +17,13 @@
         <button type="button" aria-label="Zoom out" title="Zoom out" disabled="@(zoom == MinimumZoom)" @onclick="() => ChangeZoom(-1)">
             <img src="@Icon("zoom-out")" alt="" />
         </button>
-        <button type="button" aria-label="Recenter map" title="Recenter on the starting stop" @onclick="Recenter">
+        <button type="button" aria-label="Recenter map" title="@(Stops.Count > 0 ? "Recenter on the starting stop" : "Recenter on the initial map position")" @onclick="Recenter">
             <img src="@Icon("map-center")" alt="" />
         </button>
         @if (CanPick)
         {
             <button type="button" class="map-pick-center" aria-label="Pick map center" title="Place marker at map center" @onclick="() => PickAsync(center)">
-                <img src="@Pin("attraction")" alt="" width="24" height="30" />
+                <img src="@Icon(PlacementMarkerType)" alt="" width="24" height="24" />
             </button>
         }
         <select aria-label="Map quality" title="Map quality on this device" value="@QualityPreference" @onchange="ChooseQualityAsync">
@@ -165,6 +165,7 @@
     [Parameter] public EventCallback<(int Destination, bool FromKeyboard)> ConnectionSelected { get; set; }
     [Parameter] public EventCallback<(decimal Lat, decimal Lon)> LocationPicked { get; set; }
     [Parameter] public bool CanPick { get; set; }
+    [Parameter] public string PlacementMarkerType { get; set; } = "attraction";
     [Parameter] public EventCallback<int> StopRemoved { get; set; }
     [Parameter] public EventCallback<(int Index, decimal Lat, decimal Lon)> StopMoved { get; set; }
     [Parameter] public bool FullScreen { get; set; }
@@ -203,10 +204,11 @@
     private string? basemapQuality;
     private bool? basemapReady;
     private bool disposed;
-    private (decimal Lat, decimal Lon)[] previousStops = [];
+    private bool hasAppliedParameters;
     private Guid? previousTripId;
     private (decimal Lat, decimal Lon)? previousPreviewLocation;
     private bool hasMeasuredViewport;
+    private bool fitOnFirstMeasurement;
     private int zoom = DefaultZoom;
     private (double X, double Y) center = Project(45.5019m, -73.5674m);
     private int WorldSize => TileSize << zoom;
@@ -351,7 +353,7 @@
             return;
 
         (ViewportWidth, ViewportHeight) = (width, height);
-        if (firstMeasurement && Stops.Count > 0) FitStops();
+        if (firstMeasurement && fitOnFirstMeasurement && Stops.Count > 0) FitStops();
         else SetCenter(center);
         StateHasChanged();
     });
@@ -359,14 +361,12 @@
     /** Fits newly opened itineraries; selection and marker edits within a trip preserve the camera. */
     protected override void OnParametersSet()
     {
-        var positions = Stops.Select(stop => (stop.Lat, stop.Lon)).ToArray();
-        var tripChanged = TripId != previousTripId;
-        if (tripChanged || !positions.SequenceEqual(previousStops))
+        if (!hasAppliedParameters || TripId != previousTripId)
         {
-            if (tripChanged || previousStops.Length == 0)
-                FitStops();
-            previousStops = positions;
+            hasAppliedParameters = true;
             previousTripId = TripId;
+            fitOnFirstMeasurement = !hasMeasuredViewport && Stops.Count > 0;
+            FitStops();
         }
         if (PreviewLocation != previousPreviewLocation)
         {

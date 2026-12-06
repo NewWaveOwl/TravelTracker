@@ -48,6 +48,12 @@ the unsaved-work confirmation. Save, review and new feedback reveal the details
 panel at its current position so a collapsed panel cannot hide validation,
 load/save failures or confirmation messages.
 
+The Map tools selector and the marker and transport palettes use 24-pixel forest
+glyphs on off-white buttons. Peach marks the active choice. The placement control
+uses the same stop symbol as the marker picker. Placed pins use the orange map
+marker backgrounds from the design. Floating panels share the forest box icon
+on a white button.
+
 ## Working behavior takes precedence over sample data
 
 The reference's Moravia itinerary, addresses, transport names and route times

@@ -1878,12 +1878,21 @@ public sealed class TripPlannerTests : BunitContext
         Configure((_, _) => throw new InvalidOperationException("Drafting must not write to a catalogue."));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/map");
         var page = Render<NewTrip>();
+        Assert.Equal("assets/trip-map/transport_stop.svg", page.Find("button[aria-label='Markers'] img").GetAttribute("src"));
+        Assert.Equal("assets/trip-map/train.svg", page.Find("button[aria-label='Transport'] img").GetAttribute("src"));
+        Assert.All(page.FindAll(".movable-panel-handle img"), icon => Assert.Equal("assets/icons/panel-box.svg", icon.GetAttribute("src")));
 
         Click(page, "Markers");
-        Assert.NotEmpty(page.FindAll("[data-map-marker]"));
-        Assert.All(page.FindAll("[data-map-marker]"), option => Assert.Equal("false", option.GetAttribute("aria-pressed")));
+        var markerOptions = page.FindAll("[data-map-marker]");
+        Assert.Equal(3, markerOptions.Count);
+        Assert.All(markerOptions, option =>
+        {
+            Assert.Equal("false", option.GetAttribute("aria-pressed"));
+            Assert.Equal($"assets/trip-map/{option.GetAttribute("data-map-marker")}.svg", option.QuerySelector("img")!.GetAttribute("src"));
+        });
         Assert.Empty(page.FindAll(".location-target"));
         Click(page, "Accommodation");
+        Assert.Equal("assets/trip-map/accommodation.svg", page.Find("button[aria-label='Pick map center'] img").GetAttribute("src"));
         page.Find(".trip-place input[type=text]").Change("My hotel");
         page.Find("button[aria-label='Pick map center']").Click();
         page.Find(".trip-place").Submit();
@@ -1905,6 +1914,8 @@ public sealed class TripPlannerTests : BunitContext
         Assert.Equal(2, page.FindAll(".trip-stop").Count);
         Assert.Empty(page.Find(".marker-panel").QuerySelectorAll("legend"));
         Click(page, "Transport");
+        Assert.Equal(new[] { "pedestrian.svg", "bike.svg", "car.svg", "bus.svg", "train.svg", "plane.svg" },
+            page.FindAll(".trip-tools [aria-label='Transport palette'] img").Select(icon => Path.GetFileName(icon.GetAttribute("src"))));
         Click(page, "Walk");
         var card = page.Find(".leg-panel");
         Assert.Equal("Connect stops", card.QuerySelector("h2")!.TextContent);
@@ -2352,27 +2363,49 @@ public sealed class TripPlannerTests : BunitContext
     }
 
     [Fact]
+    public async Task TripReordersStopsAndKeepsTheSelectedVisitAndUndo()
+    {
+        Configure((_, _) => throw new InvalidOperationException("Reordering the draft must not write to a catalogue."));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/map");
+        var page = Render<NewTrip>();
+        var canvas = page.FindComponent<TravelTracker.Frontend.Components.Trips.TripMapCanvas>();
+        await page.InvokeAsync(() => canvas.Instance.DropMarker("accommodation", 350, 200));
+        await page.InvokeAsync(() => canvas.Instance.DropMarker("attraction", 430, 220));
+        await page.InvokeAsync(() => canvas.Instance.DropMarker("transport_stop", 390, 290));
+        NavigateToTrip(page);
+        page.FindAll(".trip-stop")[1].Click();
+
+        Assert.Equal(3, page.FindAll(".trip-stop[data-stop-order]").Count);
+        Assert.DoesNotContain("Move up", page.Markup);
+        Assert.DoesNotContain("Move down", page.Markup);
+        await page.Instance.ReorderStop(0, 2);
+
+        Assert.Equal(new[] { "Attraction 2", "Stop 3", "Accommodation 1" }, page.FindAll(".trip-stop strong").Select(name => name.TextContent));
+        Assert.Equal("Attraction 2", page.Find(".trip-stop[aria-pressed='true'] strong").TextContent);
+        page.Find("[data-trip-undo]").Click();
+        Assert.Equal(new[] { "Accommodation 1", "Attraction 2", "Stop 3" }, page.FindAll(".trip-stop strong").Select(name => name.TextContent));
+    }
+
+    [Fact]
     public async Task MapPageServesItsMapAndPaletteIconsAndUndoShortcut()
     {
         await using var factory = new FrontendFactory();
         using var browser = factory.CreateBrowser();
         var page = await browser.GetStringAsync("/map");
-        var links = System.Text.RegularExpressions.Regex.Matches(page, @"assets/(?:trip-map|icons(?:/material)?)/[a-z0-9_.-]+\.svg");
-        Assert.Contains("assets/icons/material/transport_stop.svg", page);
-        Assert.Contains("assets/icons/route.svg", page);
-        Assert.Contains("assets/icons/map-tools.svg", page);
-        Assert.Contains("assets/icons/itinerary.svg", page);
+        var links = System.Text.RegularExpressions.Regex.Matches(page, @"assets/(?:trip-map|icons)/[a-z0-9_.-]+\.svg");
+        Assert.Matches(@"assets/trip-map/transport_stop(?:\.[a-z0-9]+)?\.svg", page);
+        Assert.Matches(@"assets/trip-map/train(?:\.[a-z0-9]+)?\.svg", page);
+        Assert.Contains("assets/icons/panel-box.svg", page);
         var urls = links.Select(link => link.Value).Concat(new[]
         {
+            "assets/trip-map/attraction.svg",
+            "assets/trip-map/accommodation.svg",
+            "assets/trip-map/pedestrian.svg",
             "assets/trip-map/bike.svg",
-            "assets/icons/material/attraction.svg",
-            "assets/icons/material/accommodation.svg",
-            "assets/icons/material/pedestrian.svg",
-            "assets/icons/material/bike.svg",
-            "assets/icons/material/car.svg",
-            "assets/icons/material/bus.svg",
-            "assets/icons/material/train.svg",
-            "assets/icons/material/plane.svg",
+            "assets/trip-map/car.svg",
+            "assets/trip-map/bus.svg",
+            "assets/trip-map/train.svg",
+            "assets/trip-map/plane.svg",
             "assets/trip-map/pin-attraction.svg",
             "assets/trip-map/pin-accommodation.svg",
             "assets/trip-map/pin-transport_stop.svg"
