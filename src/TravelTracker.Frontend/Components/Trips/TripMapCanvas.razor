@@ -23,7 +23,7 @@
         @if (CanPick)
         {
             <button type="button" class="map-pick-center" aria-label="Pick map center" title="Place marker at map center" @onclick="() => PickAsync(center)">
-                <img src="@Pin(PlacementMarkerType)" alt="" width="24" height="30" />
+                <img src="@Icon(PlacementMarkerType)" alt="" width="24" height="24" />
             </button>
         }
         <select aria-label="Map quality" title="Map quality on this device" value="@QualityPreference" @onchange="ChooseQualityAsync">

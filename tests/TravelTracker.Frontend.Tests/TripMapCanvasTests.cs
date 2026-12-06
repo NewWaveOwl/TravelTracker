@@ -174,7 +174,7 @@ public sealed class TripMapCanvasTests : BunitContext
 
         var controls = map.FindAll(".map-controls button");
         Assert.Equal(4, controls.Count);
-        Assert.Equal(new[] { "zoom-in.svg", "zoom-out.svg", "map-center.svg", "pin-attraction.svg" },
+        Assert.Equal(new[] { "zoom-in.svg", "zoom-out.svg", "map-center.svg", "attraction.svg" },
             map.FindAll(".map-controls img").Select(image => Path.GetFileName(image.GetAttribute("src"))));
         var center = map.Find(".map-controls button[aria-label='Pick map center']");
         center.Click();
