@@ -38,9 +38,20 @@ Build: 0 warnings, 0 errors.
 | TravelTracker.AppHost.Tests | Aspire integration (real AppHost) | 3 passed |
 
 Four projects (`Settings.Data.Tests`, `Accommodations.Data.Tests`,
-`Users.Data.Tests`, `Journey.Tests`) contain only PostgreSQL or Aspire category
-tests, so the filter above selects nothing in them. They run in CI against a
-disposable PostgreSQL 17 service.
+`Users.Data.Tests`, `Journey.Tests`) contain only PostgreSQL tests, so the filter
+above selects nothing in them.
+
+### Full suite with PostgreSQL
+
+```bash
+dotnet run --file scripts/TestDatabase.cs -- TravelTracker.Tests.slnx --configuration Release --no-build
+```
+
+The script starts a disposable PostgreSQL container with Podman or Docker, points
+`TRAVELTRACKER_TEST_POSTGRES` at it, runs the unfiltered suite and removes the
+container. Result: **2,085 passed, 0 failed, 0 skipped** across 17 test projects,
+including the PostgreSQL persistence tests (Users.Data 19, Trips.Data 43,
+Settings.Data 9, Accommodations.Data 4) and the 3 multi-service journey tests.
 
 The unit and HTTP tests use test-only EF InMemory and in-process hosts. None reach
 Azure, Supabase or the Windows routing backend.
@@ -64,6 +75,14 @@ deployment stage exists to report.
 aspire run
 dotnet run --file scripts/TestAspireJourney.cs   # add -- --restart to verify the data volume
 ```
+
+Run on December 6, 2026 with Aspire CLI 17.0.0 and Podman 6.2.1
+(`ASPIRE_CONTAINER_RUNTIME=podman`; `DOTNET_ROLL_FORWARD=Major` because the
+AppHost targets .NET 10 and the workstation had only the .NET 11 runtime; CI
+installs both). `aspire describe` reported every resource Running and Healthy:
+the seven projects, the PostgreSQL server, its six databases and the two local
+authentication parameters. The journey script passed, and passed again with
+`--restart` (full stop, start, fresh sign-in, saved itinerary read back).
 
 `aspire run` starts one PostgreSQL container with six databases and the seven
 projects. Each project waits for its dependencies and reports health on `/ready`
@@ -96,14 +115,12 @@ identity) is recorded in
 
 ## Checks that need an operator session
 
-These cannot run from a workstation without Azure, Docker, the Aspire CLI or account
+These cannot run from a workstation without Azure access or account
 credentials. Each lists who can run it and what to record.
 
 | Check | Needs | Evidence to record |
 | --- | --- | --- |
-| PostgreSQL-category tests | PostgreSQL 17 and `TRAVELTRACKER_TEST_POSTGRES` | passed and failed counts from the full unfiltered `dotnet test` |
-| `aspire run` dashboard health | Aspire CLI 17.0.0, Docker | dashboard screenshot with every resource Healthy |
-| `TestAspireJourney.cs` | Aspire CLI and a running AppHost | script exit code and printed trace id |
+| Dashboard screenshot for the deck | a running AppHost and a browser | resource names, states and health only |
 | Azure resource list and health | `az login` on Azure for Students | `az resource list --resource-group rg-traveltracker-demo -o table`, revision health per app |
 | Image digests match running revisions | `az containerapp show` per app | digest column compared with the inventory table |
 | Signed-in journey from a fresh browser profile | a demo traveller account | sign in, profile, trip history and settings load (Users, Trips, Settings) |
