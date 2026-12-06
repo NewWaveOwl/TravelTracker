@@ -23,11 +23,11 @@ The tests follow [Aspire workshop Lesson 08](https://github.com/dotnet-presentat
 
 ## Verify the local journey
 
-From a second PowerShell 7 terminal:
+From a second terminal at the repository root:
 
-```powershell
+```bash
 aspire describe
-./scripts/TestAspireJourney.ps1 -Restart
+dotnet run --file scripts/TestAspireJourney.cs -- --restart
 ```
 
 The script creates a disposable traveller, attraction and trip in the local developer volume. It checks anonymous denial, registration via the frontend, the rendered History and itinerary, and the distributed trace. The restart option stops the local stack, starts it again, signs in and verifies the saved itinerary. Use `aspire stop` when finished. Screenshot only the resource names, states and health columns for coursework evidence.

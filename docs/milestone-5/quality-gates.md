@@ -52,7 +52,7 @@ Azure, Supabase or the Windows routing backend.
 | Job | What it checks |
 | --- | --- |
 | `aspire-integration` | starts the real AppHost and exercises the frontend, an API and service discovery |
-| `cloud-templates` | publishes the Aspire Azure templates, then verifies ingress, readiness and secret references with `scripts/TestAspireCloud.ps1`, `scripts/TestAzureDeployment.cs` and `DeployDemo.cs --help` |
+| `cloud-templates` | publishes the Aspire Azure templates, then verifies ingress, readiness and secret references with `scripts/TestAspireCloud.cs`, `scripts/TestAzureDeployment.cs` and `DeployDemo.cs --help` |
 | `test` | credential scan of tracked files, browser interaction tests, locked restore with NuGet audit, CycloneDX inventory, build and the full suite with PostgreSQL 17 |
 
 A failing step fails the job and the pull request check. CI never deploys; no
@@ -62,12 +62,12 @@ deployment stage exists to report.
 
 ```bash
 aspire run
-pwsh scripts/TestAspireJourney.ps1            # add -Restart to verify the data volume
+dotnet run --file scripts/TestAspireJourney.cs   # add -- --restart to verify the data volume
 ```
 
 `aspire run` starts one PostgreSQL container with six databases and the seven
 projects. Each project waits for its dependencies and reports health on `/ready`
-over HTTPS. `TestAspireJourney.ps1` first confirms anonymous Trips access returns
+over HTTPS. `TestAspireJourney.cs` first confirms anonymous Trips access returns
 401, registers and signs in a fresh user through the frontend, creates an
 attraction and a trip that references it, then reads the trip back from History
 and the itinerary page. It finishes by asserting that the dashboard holds one
@@ -96,14 +96,14 @@ identity) is recorded in
 
 ## Checks that need an operator session
 
-These cannot run from a workstation without Azure, Docker, PowerShell or account
+These cannot run from a workstation without Azure, Docker, the Aspire CLI or account
 credentials. Each lists who can run it and what to record.
 
 | Check | Needs | Evidence to record |
 | --- | --- | --- |
 | PostgreSQL-category tests | PostgreSQL 17 and `TRAVELTRACKER_TEST_POSTGRES` | passed and failed counts from the full unfiltered `dotnet test` |
 | `aspire run` dashboard health | Aspire CLI 17.0.0, Docker | dashboard screenshot with every resource Healthy |
-| `TestAspireJourney.ps1` | PowerShell 7, running AppHost | script exit code and printed trace id |
+| `TestAspireJourney.cs` | Aspire CLI and a running AppHost | script exit code and printed trace id |
 | Azure resource list and health | `az login` on Azure for Students | `az resource list --resource-group rg-traveltracker-demo -o table`, revision health per app |
 | Image digests match running revisions | `az containerapp show` per app | digest column compared with the inventory table |
 | Signed-in journey from a fresh browser profile | a demo traveller account | sign in, profile, trip history and settings load (Users, Trips, Settings) |
@@ -111,4 +111,4 @@ credentials. Each lists who can run it and what to record.
 | Sensitive value scan of published evidence | the final deck and recording | no keys, tokens, passwords or subscription identifiers visible |
 
 Source and tracked configuration are scanned for credentials by
-`scripts/TestTrackedConfiguration.ps1` in every CI run.
+`scripts/TestTrackedConfiguration.cs` in every CI run.
