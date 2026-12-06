@@ -17,21 +17,38 @@
         <button type="button" aria-label="Zoom out" title="Zoom out" disabled="@(zoom == MinimumZoom)" @onclick="() => ChangeZoom(-1)">
             <img src="@Icon("zoom-out")" alt="" />
         </button>
-        <button type="button" aria-label="Recenter map" title="Recenter on the starting stop" @onclick="Recenter">
+        <button type="button" aria-label="Recenter map" title="@(Stops.Count > 0 ? "Recenter on the starting stop" : "Recenter on the initial map position")" @onclick="Recenter">
             <img src="@Icon("map-center")" alt="" />
         </button>
         @if (CanPick)
         {
             <button type="button" class="map-pick-center" aria-label="Pick map center" title="Place marker at map center" @onclick="() => PickAsync(center)">
-                <img src="@Pin("attraction")" alt="" width="24" height="30" />
+                <img src="@Pin(PlacementMarkerType)" alt="" width="24" height="30" />
             </button>
         }
-        <select aria-label="Map quality" title="Map quality on this device" value="@QualityPreference" @onchange="ChooseQualityAsync">
-            @foreach (var choice in MapQuality.Choices)
+        <div class="@(ShowQualityPrompt ? "map-quality-prompt" : null)" role="@(ShowQualityPrompt ? "group" : null)"
+             aria-label="@(ShowQualityPrompt ? "Choose map quality" : null)">
+            @if (ShowQualityPrompt)
             {
-                <option value="@choice">@MapQuality.Label(choice)</option>
+                <strong>Choose map quality</strong>
+                <div id="@qualityPromptDescription">Automatic picks a setting for this device. Use Standard for more detail or Low for a lighter map.</div>
             }
-        </select>
+            <select @ref="qualityPicker" aria-label="Map quality" title="Map quality on this device"
+                    aria-describedby="@(ShowQualityPrompt ? qualityPromptDescription : null)" value="@QualityPreference" @onchange="ChooseQualityAsync">
+                @foreach (var choice in MapQuality.Choices)
+                {
+                    <option value="@choice">@MapQuality.Label(choice)</option>
+                }
+            </select>
+            @if (ShowQualityPrompt)
+            {
+                <button type="button" class="secondary" @onclick="KeepAutomaticQualityAsync">Use Automatic</button>
+                @if (QualityPromptSaveFailed)
+                {
+                    <div role="status">This browser couldn’t save your choice. Try again.</div>
+                }
+            }
+        </div>
     </div>
     <div class="map-frame">
         <div @ref="basemap" class="map-basemap"></div>
@@ -165,6 +182,7 @@
     [Parameter] public EventCallback<(int Destination, bool FromKeyboard)> ConnectionSelected { get; set; }
     [Parameter] public EventCallback<(decimal Lat, decimal Lon)> LocationPicked { get; set; }
     [Parameter] public bool CanPick { get; set; }
+    [Parameter] public string PlacementMarkerType { get; set; } = "attraction";
     [Parameter] public EventCallback<int> StopRemoved { get; set; }
     [Parameter] public EventCallback<(int Index, decimal Lat, decimal Lon)> StopMoved { get; set; }
     [Parameter] public bool FullScreen { get; set; }
@@ -179,6 +197,9 @@
     [Parameter] public string QualityPreference { get; set; } = MapQuality.Automatic;
     /** raised when the traveller picks another quality; the parent saves it and passes it back through QualityPreference. */
     [Parameter] public EventCallback<string> QualityChanged { get; set; }
+    /** Shows the device setup prompt until a quality preference is saved. */
+    [Parameter] public bool ShowQualityPrompt { get; set; }
+    [Parameter] public bool QualityPromptSaveFailed { get; set; }
 
     int ViewportWidth = 768;
     int ViewportHeight = 432;
@@ -195,6 +216,8 @@
 
     private ElementReference viewport;
     private ElementReference basemap;
+    private ElementReference qualityPicker;
+    private readonly string qualityPromptDescription = $"map-quality-prompt-{Guid.NewGuid():N}";
     private IJSObjectReference? pointerModule;
     private IJSObjectReference? mapViewport;
     private DotNetObjectReference<TripMapCanvas>? mapReference;
@@ -203,10 +226,11 @@
     private string? basemapQuality;
     private bool? basemapReady;
     private bool disposed;
-    private (decimal Lat, decimal Lon)[] previousStops = [];
+    private bool hasAppliedParameters;
     private Guid? previousTripId;
     private (decimal Lat, decimal Lon)? previousPreviewLocation;
     private bool hasMeasuredViewport;
+    private bool fitOnFirstMeasurement;
     private int zoom = DefaultZoom;
     private (double X, double Y) center = Project(45.5019m, -73.5674m);
     private int WorldSize => TileSize << zoom;
@@ -228,6 +252,16 @@
     {
         if (change.Value is string choice && MapQuality.Choices.Contains(choice))
             await QualityChanged.InvokeAsync(choice);
+    }
+
+    /**
+     * Confirms the default quality and returns focus to the permanent selector.
+     * @return A task completing after the choice and focus are applied.
+     */
+    async Task KeepAutomaticQualityAsync()
+    {
+        await QualityChanged.InvokeAsync(MapQuality.Automatic);
+        await qualityPicker.FocusAsync();
     }
 
     /** Keeps the MapLibre basemap aligned with the editable overlay. */
@@ -351,7 +385,7 @@
             return;
 
         (ViewportWidth, ViewportHeight) = (width, height);
-        if (firstMeasurement && Stops.Count > 0) FitStops();
+        if (firstMeasurement && fitOnFirstMeasurement && Stops.Count > 0) FitStops();
         else SetCenter(center);
         StateHasChanged();
     });
@@ -359,14 +393,12 @@
     /** Fits newly opened itineraries; selection and marker edits within a trip preserve the camera. */
     protected override void OnParametersSet()
     {
-        var positions = Stops.Select(stop => (stop.Lat, stop.Lon)).ToArray();
-        var tripChanged = TripId != previousTripId;
-        if (tripChanged || !positions.SequenceEqual(previousStops))
+        if (!hasAppliedParameters || TripId != previousTripId)
         {
-            if (tripChanged || previousStops.Length == 0)
-                FitStops();
-            previousStops = positions;
+            hasAppliedParameters = true;
             previousTripId = TripId;
+            fitOnFirstMeasurement = !hasMeasuredViewport && Stops.Count > 0;
+            FitStops();
         }
         if (PreviewLocation != previousPreviewLocation)
         {

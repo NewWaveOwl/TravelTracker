@@ -11,6 +11,35 @@ public sealed class TripMapCanvasTests : BunitContext
 {
     public TripMapCanvasTests() => JSInterop.Mode = JSRuntimeMode.Loose;
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PlacingTheFirstStopKeepsTheCurrentPanAndZoom(bool alreadyMeasured)
+    {
+        var module = JSInterop.SetupModule("./Components/Trips/TripMapCanvas.razor.js");
+        var viewport = module.SetupModule("watchViewport", _ => true);
+        viewport.SetupVoid("setCamera", _ => true).SetVoidResult();
+        (decimal Lat, decimal Lon) position = default;
+        var map = Render<TripMapCanvas>(parameters => parameters
+            .Add(component => component.FullScreen, true)
+            .Add(component => component.AllowMarkerDrop, true)
+            .Add(component => component.MarkerDropped, marker => position = (marker.Lat, marker.Lon)));
+        if (alreadyMeasured)
+            await map.InvokeAsync(() => map.Instance.ResizeViewport(960, 540));
+        map.Find("[aria-label='Zoom out']").Click();
+        await map.InvokeAsync(() => map.Instance.PanByDrag(150, 80));
+        var cameraUpdates = viewport.Invocations["setCamera"].Count;
+
+        await map.InvokeAsync(() => map.Instance.DropMarker("attraction", 300, 180));
+        var stop = new TripPlaceDto(Guid.Empty, "attraction", "Museum", "", position.Lat, position.Lon);
+        map.Render(parameters => parameters.Add(component => component.Stops, [stop]));
+        Assert.Single(map.FindAll(".trip-marker"));
+        if (!alreadyMeasured)
+            await map.InvokeAsync(() => map.Instance.ResizeViewport(960, 540));
+
+        Assert.Equal(cameraUpdates, viewport.Invocations["setCamera"].Count);
+    }
+
     [Fact]
     public async Task OpeningAnotherTripFitsItsStopsAfterPanningThePreviousTrip()
     {

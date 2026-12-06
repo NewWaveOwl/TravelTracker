@@ -99,8 +99,10 @@ else
             <TripMapCanvas TripId="draft.Id" Stops="@(draft.Stops.Select(stop => stop.Place).ToArray())" SelectedIndex="selected"
                            Legs="MapLegs" RoutedConnections="MapConfirmedRoutes" PreviewRoute="MapRoutePreview" PreviewLocation="@(placing ? PickedCoordinates : null)" ConnectionSelected="@(!review && !busy ? EventCallback.Factory.Create<(int, bool)>(this, EditConnection) : default)" StopSelected="SelectStop" LocationPicked="PickLocation"
                            CanPick="@(!review && !busy && mapTool == MapTool.Markers && placing && !editingStopDetails)"
+                           PlacementMarkerType="@(markerType ?? "attraction")"
                            StopMoved="@(!busy && (showMap || !review) ? EventCallback.Factory.Create<(int, decimal, decimal)>(this, MoveMarker) : default)"
                            QualityPreference="@mapQuality" QualityChanged="SaveMapQualityAsync"
+                           ShowQualityPrompt="@needsMapQualityChoice" QualityPromptSaveFailed="@mapQualitySaveFailed"
                            StopRemoved="@(!review && !busy ? EventCallback.Factory.Create<int>(this, RemoveStop) : default)" AllowMarkerDrop="@(showMap && !review && !busy)" MarkerDropped="PlaceDroppedMarker" FullScreen="true" />
         </div>
     }
@@ -226,8 +228,6 @@ else
                         {
                             var stopIndex = selected;
                             <div class="trip-stop-actions">
-                                <button type="button" class="secondary" disabled="@(busy || stopIndex == 0)" @onclick="() => MoveStop(stopIndex, -1)">Move up</button>
-                                <button type="button" class="secondary" disabled="@(busy || stopIndex == draft.Stops.Count - 1)" @onclick="() => MoveStop(stopIndex, 1)">Move down</button>
                                 <button type="button" class="secondary" data-trip-delete="@(!connectionSelected ? "stop" : null)" aria-keyshortcuts="Delete" disabled="@busy" @onclick="() => RemoveStop(stopIndex)">Remove</button>
                             </div>
                         }
@@ -420,11 +420,19 @@ else
 
 @code {
     RenderFragment TripStopCard(int index, bool shared) => @<button @key="draft.Stops[index]" type="button"
-            class="trip-stop @(shared ? "trip-stop-part" : null)" aria-pressed="@Pressed(selected == index)" disabled="@busy" @onclick="() => SelectStop(index)">
+            class="trip-stop @(shared ? "trip-stop-part" : null)" aria-pressed="@Pressed(selected == index)" disabled="@busy"
+            data-stop-order="@(CanReorderStops ? index : (int?)null)" aria-keyshortcuts="@(CanReorderStops ? "Alt+ArrowUp Alt+ArrowDown" : null)"
+            aria-description="@(CanReorderStops ? "Drag to reorder, or press Alt+Up or Alt+Down." : null)" @onclick="() => SelectStop(index)">
         @{
             var stop = draft.Stops[index];
         }
-        <span class="trip-number">@((index + 1).ToString("00"))</span>
+        <span class="trip-number @(CanReorderStops ? "trip-stop-grip" : null)">
+            @if (CanReorderStops)
+            {
+                <img src="assets/icons/drag_indicator.svg" alt="" width="16" height="16" draggable="false" />
+            }
+            @((index + 1).ToString("00"))
+        </span>
         <span class="trip-stop-info">
             <strong>@stop.Place.Name</strong>
             <small>
@@ -494,7 +502,7 @@ else
                     <div class="trip-palette" aria-label="Marker palette">
                         @foreach (var option in Markers)
                         {
-                            <button type="button" class="secondary" title="@option.Label" aria-label="@option.Label" aria-pressed="@Pressed(markerType == option.Code)" disabled="@busy" draggable="@(showMap && !busy ? "true" : null)" data-map-marker="@option.Code" @onclick="() => SelectMarker(option.Code)"><img src="@($"assets/icons/material/{option.Code}.svg")" alt="" /><span>@option.Label</span></button>
+                            <button type="button" class="secondary" title="@option.Label" aria-label="@option.Label" aria-pressed="@Pressed(markerType == option.Code)" disabled="@busy" draggable="@(showMap && !busy ? "true" : null)" data-map-marker="@option.Code" @onclick="() => SelectMarker(option.Code)"><img src="@Icon($"pin-{option.Code}")" width="20" height="28" alt="" draggable="false" /><span>@option.Label</span></button>
                         }
                     </div>
     </div>;
@@ -600,7 +608,7 @@ else
                             @if (!showMap)
                             {
                                 <TripMapCanvas Stops="DraftLocationStops" SelectedIndex="@(DraftLocationStops.Count > 0 ? 0 : -1)"
-                                               CanPick="true" LocationPicked="PreviewManualPosition" />
+                                               CanPick="true" PlacementMarkerType="@activeMarker" LocationPicked="PreviewManualPosition" />
                             }
                         }
                         @if (!placing)

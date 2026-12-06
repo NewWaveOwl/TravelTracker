@@ -28,6 +28,31 @@
 .map-controls button:disabled { opacity: .55; cursor: default; }
 .map-controls button:not(:disabled):hover { background: #f0eadf; }
 
+.map-quality-prompt {
+    position: absolute;
+    inset-inline-end: 0;
+    bottom: calc(100% + 8px);
+    display: grid;
+    gap: 8px;
+    width: min(16rem, calc(100vw - 24px));
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #fffdf5;
+    box-shadow: 0 4px 14px #273d3026;
+    font-size: 1rem;
+}
+
+.trip-map-canvas .map-controls .map-quality-prompt button {
+    width: auto;
+    height: auto;
+    min-height: 48px;
+    padding: 4px 12px;
+    justify-self: start;
+}
+
+.map-controls .map-quality-prompt select { width: 100%; }
+
 .map-frame {
     position: relative;
     overflow: hidden;

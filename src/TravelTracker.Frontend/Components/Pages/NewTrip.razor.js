@@ -51,11 +51,12 @@ export function watchSave(planner) {
 }
 
 /**
- * Registers the editor's save and existing undo shortcuts for one component lifetime.
+ * Registers the editor's shortcuts and stop reordering for one component lifetime.
  * @param planner The mounted editor root.
+ * @param editor The Blazor editor that applies itinerary changes.
  * @return The combined registration released on navigation.
  */
-export function watchEditorShortcuts(planner) {
+export function watchEditorShortcuts(planner, editor) {
     const undo = watchUndo(planner);
     const save = watchSave(planner);
     const events = new AbortController();
@@ -71,5 +72,89 @@ export function watchEditorShortcuts(planner) {
         event.preventDefault();
         button.click();
     }, { signal: events.signal });
-    return { disconnect: () => { undo.disconnect(); save.disconnect(); events.abort(); } };
+    const order = watchItineraryOrder(planner, editor, events.signal);
+    return {
+        focusStop: order.focusStop,
+        disconnect: () => { undo.disconnect(); save.disconnect(); events.abort(); }
+    };
+}
+
+/**
+ * Lets travellers drag stop cards or reorder a focused card with Alt and the arrow keys.
+ * @param planner The mounted editor root.
+ * @param editor The Blazor editor that applies the move.
+ * @param signal Stops listening when the editor closes.
+ * @return An operation to restore card focus after the itinerary renders.
+ */
+function watchItineraryOrder(planner, editor, signal) {
+    const selector = "button[data-stop-order]:enabled";
+    const cardAt = index => planner.querySelector(`button[data-stop-order="${index}"]:enabled`);
+    const options = { signal };
+    let drag;
+    let dropCard;
+    let suppressClick = false;
+
+    function move(from, to) {
+        editor.invokeMethodAsync("ReorderStop", from, to).catch(error => console.error("Trip stop reorder failed", error));
+    }
+
+    function highlight(card) {
+        dropCard?.removeAttribute("data-stop-drop");
+        dropCard = card;
+        dropCard?.setAttribute("data-stop-drop", "");
+    }
+
+    planner.addEventListener("pointerdown", event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        suppressClick = false;
+        const card = event.target.closest(selector);
+        if (!card || event.pointerType === "touch" && !event.target.closest(".trip-stop-grip")) return;
+        drag = { card, from: Number(card.dataset.stopOrder), id: event.pointerId, x: event.clientX, y: event.clientY };
+        card.setPointerCapture(event.pointerId);
+    }, options);
+
+    function targetAt(event) {
+        const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(selector);
+        return target && target !== drag.card && planner.contains(target) ? target : null;
+    }
+
+    planner.addEventListener("pointermove", event => {
+        if (drag?.id !== event.pointerId) return;
+        if (!suppressClick && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+        suppressClick = true;
+        drag.card.setAttribute("data-stop-dragging", "");
+        highlight(targetAt(event));
+    }, options);
+
+    function finish(event) {
+        if (drag?.id !== event.pointerId) return;
+        const target = event.type === "pointerup" && suppressClick && targetAt(event);
+        if (target && drag.card.matches(selector) && Number(drag.card.dataset.stopOrder) === drag.from)
+            move(drag.from, Number(target.dataset.stopOrder));
+        drag.card.removeAttribute("data-stop-dragging");
+        highlight(null);
+        drag = undefined;
+    }
+
+    planner.addEventListener("pointerup", finish, options);
+    planner.addEventListener("pointercancel", finish, options);
+    planner.addEventListener("lostpointercapture", finish, options);
+    planner.addEventListener("click", event => {
+        if (!suppressClick || event.detail === 0) return;
+        suppressClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+    }, { capture: true, signal });
+
+    planner.addEventListener("keydown", event => {
+        if (event.defaultPrevented || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+        const offset = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+        const card = event.target.closest(selector);
+        if (!offset || !card) return;
+        event.preventDefault();
+        const from = Number(card.dataset.stopOrder);
+        if (!event.repeat && cardAt(from + offset)) move(from, from + offset);
+    }, options);
+
+    return { focusStop: index => cardAt(index)?.focus({ preventScroll: true }) };
 }

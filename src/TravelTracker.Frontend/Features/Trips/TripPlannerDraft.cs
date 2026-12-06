@@ -236,12 +236,16 @@ internal sealed class TripPlannerDraft
     }
 
     /**
-     * Trades the stops at two indexes; connection details follow the stop pair, not the position.
-     * @param index Index of the first stop.
-     * @param destination Index of the stop it trades places with; must be inside the itinerary.
+     * Moves a stop into a new position while retaining connection details for their original stop pairs.
+     * @param index Current index of the stop.
+     * @param destination Final index of the stop in the itinerary.
      */
-    internal void Swap(int index, int destination) =>
-        (stops[index], stops[destination]) = (stops[destination], stops[index]);
+    internal void Move(int index, int destination)
+    {
+        var stop = stops[index];
+        stops.RemoveAt(index);
+        stops.Insert(destination, stop);
+    }
 
     /**
      * Joins two selected places in the clicked direction while retaining existing connections.

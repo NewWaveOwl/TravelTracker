@@ -67,23 +67,25 @@ public sealed class SettingsPageTests : BunitContext
         page.Find("#settings-map-quality").Change("low");
 
         Assert.Equal("low", page.Find("#settings-map-quality").GetAttribute("value"));
-        Assert.Contains(JSInterop.Invocations["localStorage.setItem"], call => Equals(call.Arguments[0], "traveltracker-map-quality-v1"));
+        Assert.Contains(JSInterop.Invocations["localStorage.setItem"], call => Equals(call.Arguments[0], "traveltracker-map-quality-v2") && Equals(call.Arguments[1], "low"));
         Assert.DoesNotContain(service.Requests, request => request.Method == HttpMethod.Put);
     }
 
     [Fact]
-    public async Task SavedMapQualityIsShownAgainOnThisBrowser()
+    public async Task LegacyMapQualityIsShownAndMigratedInThisBrowser()
     {
         Configure();
         var storage = Services.GetRequiredService<ProtectedLocalStorage>();
         await storage.SetAsync("traveltracker-map-quality-v1", "standard");
         var stored = Assert.Single(JSInterop.Invocations["localStorage.setItem"]);
-        JSInterop.Setup<string>("localStorage.getItem", _ => true).SetResult(Assert.IsType<string>(stored.Arguments[1]));
+        JSInterop.Setup<string>("localStorage.getItem", call => Equals(call.Arguments[0], "traveltracker-map-quality-v1"))
+            .SetResult(Assert.IsType<string>(stored.Arguments[1]));
 
         var page = Render<Settings>();
         WaitForForm(page);
 
         Assert.Equal("standard", page.Find("#settings-map-quality").GetAttribute("value"));
+        Assert.Contains(JSInterop.Invocations["localStorage.setItem"], call => Equals(call.Arguments[0], "traveltracker-map-quality-v2") && Equals(call.Arguments[1], "standard"));
     }
 
     [Fact]

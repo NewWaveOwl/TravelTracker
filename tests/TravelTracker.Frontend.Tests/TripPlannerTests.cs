@@ -1848,6 +1848,7 @@ public sealed class TripPlannerTests : BunitContext
         Configure((_, _) => throw new InvalidOperationException("Drafting must not write to a catalogue."));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/map");
         var page = Render<NewTrip>();
+        Assert.Single(page.FindAll(".map-quality-prompt"));
         var canvas = page.FindComponent<TravelTracker.Frontend.Components.Trips.TripMapCanvas>();
         await page.InvokeAsync(() => canvas.Instance.MarkerDropped.InvokeAsync(("attraction", 45.51m, -73.58m)));
         await page.InvokeAsync(() => canvas.Instance.MarkerDropped.InvokeAsync(("transport_stop", 45.52m, -73.59m)));
@@ -1859,17 +1860,29 @@ public sealed class TripPlannerTests : BunitContext
         Assert.Equal("low", page.Find("select[aria-label='Map quality']").GetAttribute("value"));
         Assert.Equal(markers, page.FindAll(".trip-marker").Count);
         Assert.Equal(stops, page.FindAll(".trip-stop").Count);
-        Assert.Contains(JSInterop.Invocations["localStorage.setItem"], call => Equals(call.Arguments[0], "traveltracker-map-quality-v1"));
+        Assert.Empty(page.FindAll(".map-quality-prompt"));
+        Assert.Contains(JSInterop.Invocations["localStorage.setItem"], call => Equals(call.Arguments[0], "traveltracker-map-quality-v2") && Equals(call.Arguments[1], "low"));
     }
 
     [Fact]
-    public void MapQualityDefaultsToAutomaticWhenNoChoiceIsSaved()
+    public void FirstMapVisitPromptsUntilAutomaticIsSaved()
     {
         Configure((_, _) => throw new InvalidOperationException("Drafting must not write to a catalogue."));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/map");
         var page = Render<NewTrip>();
 
         Assert.Equal("automatic", page.Find("select[aria-label='Map quality']").GetAttribute("value"));
+        Assert.Single(page.FindAll(".map-quality-prompt"));
+        Click(page, "Use Automatic");
+        Assert.Empty(page.FindAll(".map-quality-prompt"));
+        var saved = Assert.Single(JSInterop.Invocations["localStorage.setItem"]);
+        Assert.Equal("traveltracker-map-quality-v2", saved.Arguments[0]);
+        JSInterop.Setup<string>("localStorage.getItem", call => Equals(call.Arguments[0], saved.Arguments[0]))
+            .SetResult(Assert.IsType<string>(saved.Arguments[1]));
+
+        var reopened = Render<NewTrip>();
+        Assert.Empty(reopened.FindAll(".map-quality-prompt"));
+        Assert.Equal("automatic", reopened.Find("select[aria-label='Map quality']").GetAttribute("value"));
     }
 
     [Fact]
@@ -1884,13 +1897,16 @@ public sealed class TripPlannerTests : BunitContext
         Assert.All(page.FindAll("[data-map-marker]"), option => Assert.Equal("false", option.GetAttribute("aria-pressed")));
         Assert.Empty(page.FindAll(".location-target"));
         Click(page, "Accommodation");
+        Assert.Equal("assets/trip-map/pin-accommodation.svg", page.Find("button[aria-label='Pick map center'] img").GetAttribute("src"));
         page.Find(".trip-place input[type=text]").Change("My hotel");
         page.Find("button[aria-label='Pick map center']").Click();
         page.Find(".trip-place").Submit();
 
         var canvas = page.FindComponent<TravelTracker.Frontend.Components.Trips.TripMapCanvas>();
         await page.InvokeAsync(() => canvas.Instance.DropMarker("attraction", 580, 180));
-        Assert.Equal("assets/trip-map/pin-attraction.svg", page.Find(".trip-marker[aria-pressed='true'] image").GetAttribute("href"));
+        var paletteIcon = page.Find("button[data-map-marker='attraction'] img").GetAttribute("src");
+        Assert.Equal("assets/trip-map/pin-attraction.svg", paletteIcon);
+        Assert.Equal(paletteIcon, page.Find(".trip-marker[aria-pressed='true'] image").GetAttribute("href"));
         Assert.Equal(2, page.FindAll(".trip-stop").Count);
         page.Find(".trip-place input[type=text]").Change("My museum");
         page.Find(".trip-place").Submit();
@@ -2349,6 +2365,30 @@ public sealed class TripPlannerTests : BunitContext
         Click(page, "Review trip");
         Assert.Equal(2, page.FindAll(".review-legs li").Count);
         Assert.Empty(page.FindAll("[role=alert]"));
+    }
+
+    [Fact]
+    public async Task TripReordersStopsAndKeepsTheSelectedVisitAndUndo()
+    {
+        Configure((_, _) => throw new InvalidOperationException("Reordering the draft must not write to a catalogue."));
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/map");
+        var page = Render<NewTrip>();
+        var canvas = page.FindComponent<TravelTracker.Frontend.Components.Trips.TripMapCanvas>();
+        await page.InvokeAsync(() => canvas.Instance.DropMarker("accommodation", 350, 200));
+        await page.InvokeAsync(() => canvas.Instance.DropMarker("attraction", 430, 220));
+        await page.InvokeAsync(() => canvas.Instance.DropMarker("transport_stop", 390, 290));
+        NavigateToTrip(page);
+        page.FindAll(".trip-stop")[1].Click();
+
+        Assert.Equal(3, page.FindAll(".trip-stop[data-stop-order]").Count);
+        Assert.DoesNotContain("Move up", page.Markup);
+        Assert.DoesNotContain("Move down", page.Markup);
+        await page.Instance.ReorderStop(0, 2);
+
+        Assert.Equal(new[] { "Attraction 2", "Stop 3", "Accommodation 1" }, page.FindAll(".trip-stop strong").Select(name => name.TextContent));
+        Assert.Equal("Attraction 2", page.Find(".trip-stop[aria-pressed='true'] strong").TextContent);
+        page.Find("[data-trip-undo]").Click();
+        Assert.Equal(new[] { "Accommodation 1", "Attraction 2", "Stop 3" }, page.FindAll(".trip-stop strong").Select(name => name.TextContent));
     }
 
     [Fact]
