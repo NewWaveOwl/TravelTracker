@@ -26,29 +26,12 @@
                 <img src="@Pin(PlacementMarkerType)" alt="" width="24" height="30" />
             </button>
         }
-        <div class="@(ShowQualityPrompt ? "map-quality-prompt" : null)" role="@(ShowQualityPrompt ? "group" : null)"
-             aria-label="@(ShowQualityPrompt ? "Choose map quality" : null)">
-            @if (ShowQualityPrompt)
+        <select aria-label="Map quality" title="Map quality on this device" value="@QualityPreference" @onchange="ChooseQualityAsync">
+            @foreach (var choice in MapQuality.Choices)
             {
-                <strong>Choose map quality</strong>
-                <div id="@qualityPromptDescription">Automatic picks a setting for this device. Use Standard for more detail or Low for a lighter map.</div>
+                <option value="@choice">@MapQuality.Label(choice)</option>
             }
-            <select @ref="qualityPicker" aria-label="Map quality" title="Map quality on this device"
-                    aria-describedby="@(ShowQualityPrompt ? qualityPromptDescription : null)" value="@QualityPreference" @onchange="ChooseQualityAsync">
-                @foreach (var choice in MapQuality.Choices)
-                {
-                    <option value="@choice">@MapQuality.Label(choice)</option>
-                }
-            </select>
-            @if (ShowQualityPrompt)
-            {
-                <button type="button" class="secondary" @onclick="KeepAutomaticQualityAsync">Use Automatic</button>
-                @if (QualityPromptSaveFailed)
-                {
-                    <div role="status">This browser couldn’t save your choice. Try again.</div>
-                }
-            }
-        </div>
+        </select>
     </div>
     <div class="map-frame">
         <div @ref="basemap" class="map-basemap"></div>
@@ -197,9 +180,6 @@
     [Parameter] public string QualityPreference { get; set; } = MapQuality.Automatic;
     /** raised when the traveller picks another quality; the parent saves it and passes it back through QualityPreference. */
     [Parameter] public EventCallback<string> QualityChanged { get; set; }
-    /** Shows the device setup prompt until a quality preference is saved. */
-    [Parameter] public bool ShowQualityPrompt { get; set; }
-    [Parameter] public bool QualityPromptSaveFailed { get; set; }
 
     int ViewportWidth = 768;
     int ViewportHeight = 432;
@@ -216,8 +196,6 @@
 
     private ElementReference viewport;
     private ElementReference basemap;
-    private ElementReference qualityPicker;
-    private readonly string qualityPromptDescription = $"map-quality-prompt-{Guid.NewGuid():N}";
     private IJSObjectReference? pointerModule;
     private IJSObjectReference? mapViewport;
     private DotNetObjectReference<TripMapCanvas>? mapReference;
@@ -252,16 +230,6 @@
     {
         if (change.Value is string choice && MapQuality.Choices.Contains(choice))
             await QualityChanged.InvokeAsync(choice);
-    }
-
-    /**
-     * Confirms the default quality and returns focus to the permanent selector.
-     * @return A task completing after the choice and focus are applied.
-     */
-    async Task KeepAutomaticQualityAsync()
-    {
-        await QualityChanged.InvokeAsync(MapQuality.Automatic);
-        await qualityPicker.FocusAsync();
     }
 
     /** Keeps the MapLibre basemap aligned with the editable overlay. */

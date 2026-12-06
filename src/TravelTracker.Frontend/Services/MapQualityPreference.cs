@@ -6,51 +6,34 @@ using TravelTracker.Frontend.Features.Trips;
 namespace TravelTracker.Frontend.Services;
 
 /**
- * Remembers the device's map quality choice independently of the user's session.
- * @param browser Reads and writes the browser's local storage.
- * @param legacyStorage Reads choices saved by releases that used protected storage.
- * @param logger Records failed reads and writes.
+ * remembers the map quality choice in this browser. the choice is per device because the automatic default depends on device capabilities, so it is not part of the account settings contract.
+ * @param storage Protected browser local storage, the same store the saved map draft uses.
+ * @param logger Records failed reads and writes; reads fall back to automatic.
  */
-public sealed class MapQualityPreference(IJSRuntime browser, ProtectedLocalStorage legacyStorage, ILogger<MapQualityPreference> logger)
+public sealed class MapQualityPreference(ProtectedLocalStorage storage, ILogger<MapQualityPreference> logger)
 {
-    const string Key = "traveltracker-map-quality-v2";
-    const string LegacyKey = "traveltracker-map-quality-v1";
+    const string Key = "traveltracker-map-quality-v1";
 
     /**
      * reads the saved choice for this browser.
      * @return The saved choice, or automatic when none is saved or the read fails; failures are logged.
      */
-    public async Task<string> GetAsync() => (await ReadAsync()).Choice;
-
-    /**
-     * Reads the device preference and checks whether Map View should offer a first-use choice.
-     * @return The current choice and whether the browser has yet to save one.
-     */
-    public async Task<(string Choice, bool NeedsChoice)> ReadAsync()
+    public async Task<string> GetAsync()
     {
         try
         {
-            var saved = await browser.InvokeAsync<string?>("localStorage.getItem", Key);
-            if (saved is not null && MapQuality.Choices.Contains(saved)) return (saved, false);
-
-            var legacy = await legacyStorage.GetAsync<string>(LegacyKey);
-            if (legacy.Success && legacy.Value is { } choice && MapQuality.Choices.Contains(choice))
-            {
-                await SetAsync(choice);
-                return (choice, false);
-            }
-
-            return (MapQuality.Automatic, true);
+            var result = await storage.GetAsync<string>(Key);
+            return result.Success && result.Value is { } saved && MapQuality.Choices.Contains(saved) ? saved : MapQuality.Automatic;
         }
-        catch (JSDisconnectedException)
+        catch (Exception exception) when (exception is JSDisconnectedException)
         {
             logger.LogDebug("Map quality not read because the browser connection closed");
-            return (MapQuality.Automatic, false);
+            return MapQuality.Automatic;
         }
         catch (Exception exception) when (exception is InvalidOperationException or JSException or CryptographicException)
         {
             logger.LogWarning(exception, "Map quality could not be read from this browser; automatic applies");
-            return (MapQuality.Automatic, false);
+            return MapQuality.Automatic;
         }
     }
 
@@ -64,7 +47,7 @@ public sealed class MapQualityPreference(IJSRuntime browser, ProtectedLocalStora
         if (!MapQuality.Choices.Contains(choice)) throw new ArgumentOutOfRangeException(nameof(choice), choice, "Unknown map quality.");
         try
         {
-            await browser.InvokeVoidAsync("localStorage.setItem", Key, choice);
+            await storage.SetAsync(Key, choice);
             return true;
         }
         catch (Exception exception) when (exception is JSDisconnectedException or InvalidOperationException or JSException)

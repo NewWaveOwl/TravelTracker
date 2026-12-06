@@ -1848,7 +1848,6 @@ public sealed class TripPlannerTests : BunitContext
         Configure((_, _) => throw new InvalidOperationException("Drafting must not write to a catalogue."));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/map");
         var page = Render<NewTrip>();
-        Assert.Single(page.FindAll(".map-quality-prompt"));
         var canvas = page.FindComponent<TravelTracker.Frontend.Components.Trips.TripMapCanvas>();
         await page.InvokeAsync(() => canvas.Instance.MarkerDropped.InvokeAsync(("attraction", 45.51m, -73.58m)));
         await page.InvokeAsync(() => canvas.Instance.MarkerDropped.InvokeAsync(("transport_stop", 45.52m, -73.59m)));
@@ -1860,29 +1859,17 @@ public sealed class TripPlannerTests : BunitContext
         Assert.Equal("low", page.Find("select[aria-label='Map quality']").GetAttribute("value"));
         Assert.Equal(markers, page.FindAll(".trip-marker").Count);
         Assert.Equal(stops, page.FindAll(".trip-stop").Count);
-        Assert.Empty(page.FindAll(".map-quality-prompt"));
-        Assert.Contains(JSInterop.Invocations["localStorage.setItem"], call => Equals(call.Arguments[0], "traveltracker-map-quality-v2") && Equals(call.Arguments[1], "low"));
+        Assert.Contains(JSInterop.Invocations["localStorage.setItem"], call => Equals(call.Arguments[0], "traveltracker-map-quality-v1"));
     }
 
     [Fact]
-    public void FirstMapVisitPromptsUntilAutomaticIsSaved()
+    public void MapQualityDefaultsToAutomaticWhenNoChoiceIsSaved()
     {
         Configure((_, _) => throw new InvalidOperationException("Drafting must not write to a catalogue."));
         Services.GetRequiredService<NavigationManager>().NavigateTo("/map");
         var page = Render<NewTrip>();
 
         Assert.Equal("automatic", page.Find("select[aria-label='Map quality']").GetAttribute("value"));
-        Assert.Single(page.FindAll(".map-quality-prompt"));
-        Click(page, "Use Automatic");
-        Assert.Empty(page.FindAll(".map-quality-prompt"));
-        var saved = Assert.Single(JSInterop.Invocations["localStorage.setItem"]);
-        Assert.Equal("traveltracker-map-quality-v2", saved.Arguments[0]);
-        JSInterop.Setup<string>("localStorage.getItem", call => Equals(call.Arguments[0], saved.Arguments[0]))
-            .SetResult(Assert.IsType<string>(saved.Arguments[1]));
-
-        var reopened = Render<NewTrip>();
-        Assert.Empty(reopened.FindAll(".map-quality-prompt"));
-        Assert.Equal("automatic", reopened.Find("select[aria-label='Map quality']").GetAttribute("value"));
     }
 
     [Fact]

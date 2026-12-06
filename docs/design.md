@@ -162,8 +162,6 @@ scheduled and realtime timing and preserve manually entered times. See the
 - Saving works only when the form is valid, cannot be double-submitted, and moves on only after the save is confirmed.
 - If saving fails, nothing typed is lost. Unsaved work is kept only in memory, so leaving the editor asks first.
 
-**Future tutorial.** Include the existing Map View quality prompt as a first-use step. Show it only until this browser has a preference. Confirming Automatic completes the step, and a preference saved from Settings also counts as completion. The traveller can change quality later from Map View or Settings.
-
 **Other screens**
 
 - **Trip details:** status, dates, legs, stays, visits and notes, with Edit, View on Map and Delete (with confirmation). A current-trip panel highlights the active or next planned event, based on the plan, not location.

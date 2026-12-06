@@ -102,7 +102,6 @@ else
                            PlacementMarkerType="@(markerType ?? "attraction")"
                            StopMoved="@(!busy && (showMap || !review) ? EventCallback.Factory.Create<(int, decimal, decimal)>(this, MoveMarker) : default)"
                            QualityPreference="@mapQuality" QualityChanged="SaveMapQualityAsync"
-                           ShowQualityPrompt="@needsMapQualityChoice" QualityPromptSaveFailed="@mapQualitySaveFailed"
                            StopRemoved="@(!review && !busy ? EventCallback.Factory.Create<int>(this, RemoveStop) : default)" AllowMarkerDrop="@(showMap && !review && !busy)" MarkerDropped="PlaceDroppedMarker" FullScreen="true" />
         </div>
     }

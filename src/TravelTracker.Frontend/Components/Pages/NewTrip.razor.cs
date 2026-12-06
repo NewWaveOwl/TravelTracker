@@ -61,8 +61,6 @@ public partial class NewTrip : IAsyncDisposable
     int? focusReorderedStop;
     TripPlannerDraft draft = new();
     string mapQuality = MapQuality.Automatic;
-    bool needsMapQualityChoice;
-    bool mapQualitySaveFailed;
     IReadOnlyList<TripPlaceDto> places = [];
     IReadOnlyList<string> errors = [];
     int selected = -1;
@@ -205,25 +203,23 @@ public partial class NewTrip : IAsyncDisposable
         }
     }
 
-    /** Restores the browser's map quality and checks whether to show the first-use prompt. */
+    /** restores the map quality saved in this browser; only the map rendering changes, the trip draft is untouched. */
     async Task LoadMapQualityAsync()
     {
-        (mapQuality, needsMapQualityChoice) = await MapQualityPreferences.ReadAsync();
+        var saved = await MapQualityPreferences.GetAsync();
+        if (saved == mapQuality) return;
+
+        mapQuality = saved;
         StateHasChanged();
     }
 
     /**
-     * Saves a quality choice and closes the first-use prompt when the browser accepts it.
+     * saves a quality pick from the trip map and keeps the previous value when the browser refuses the write.
      * @param choice Automatic, standard or low.
-     * @return A task completing after the browser storage attempt.
      */
     async Task SaveMapQualityAsync(string choice)
     {
-        mapQualitySaveFailed = !await MapQualityPreferences.SetAsync(choice);
-        if (mapQualitySaveFailed) return;
-
-        mapQuality = choice;
-        needsMapQualityChoice = false;
+        if (await MapQualityPreferences.SetAsync(choice)) mapQuality = choice;
     }
 
     /** @return The browser registration used to release editor interactions on navigation. */
