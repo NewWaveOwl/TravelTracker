@@ -30,7 +30,7 @@ try {
 }
 
 JsonNode ReadTemplate(string path){
-    ProcessStartInfo start = bicep is null ? new("az") : new(bicep);
+    ProcessStartInfo start = bicep is null ? new(OperatingSystem.IsWindows() ? "az.cmd" : "az") : new(bicep);
     if (bicep is null) {
         foreach (string argument in new[] { "bicep", "build", "--file", path, "--stdout", "--only-show-errors" }) {
             start.ArgumentList.Add(argument);
@@ -99,7 +99,7 @@ void VerifyApp(string name, JsonNode template){
         Assert(IsText(template["parameters"]?[reference.Groups[1].Value]?["type"], "securestring"), $"{name} secure ARM parameter");
         secrets.Add(Text(secret?["name"]));
     }
-    Dictionary<string, JsonNode?> settings = [];
+    Dictionary<string, JsonNode?> settings = new(StringComparer.OrdinalIgnoreCase);
     foreach (JsonNode? setting in container?["env"]?.AsArray() ?? []) {
         settings[Text(setting?["name"])] = setting;
     }

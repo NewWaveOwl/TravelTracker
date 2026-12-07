@@ -62,9 +62,9 @@ Azure, Supabase or the Windows routing backend.
 
 | Job | What it checks |
 | --- | --- |
-| `aspire-integration` | starts the real AppHost and exercises the frontend, an API and service discovery |
+| `aspire-integration` | starts the real AppHost and checks the sign-in page, empty trip history and service discovery |
 | `cloud-templates` | publishes the Aspire Azure templates, then verifies ingress, readiness and secret references with `scripts/TestAspireCloud.cs`, `scripts/TestAzureDeployment.cs` and `DeployDemo.cs --help` |
-| `test` | credential scan of tracked files, browser interaction tests, locked restore with NuGet audit, CycloneDX inventory, build and the full suite with PostgreSQL 17 |
+| `test` | credential scan of tracked configuration files, browser interaction tests, locked restore with NuGet audit, CycloneDX inventory, build and the full suite with PostgreSQL 17 |
 
 A failing step fails the job and the pull request check. CI never deploys; no
 deployment stage exists to report.
@@ -127,5 +127,5 @@ credentials. Each lists who can run it and what to record.
 | Authorization edge case | the same session | the dedicated service identity is refused at traveller sign-in; signed-out access returns the sign-in page |
 | Sensitive value scan of published evidence | the final deck and recording | no keys, tokens, passwords or subscription identifiers visible |
 
-Source and tracked configuration are scanned for credentials by
-`scripts/TestTrackedConfiguration.cs` in every CI run.
+Tracked `appsettings*.json` and `launchSettings.json` files are scanned for
+credentials by `scripts/TestTrackedConfiguration.cs` in every CI run.
