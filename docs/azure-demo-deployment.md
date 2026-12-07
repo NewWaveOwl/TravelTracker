@@ -8,12 +8,12 @@ This follows [Aspire workshop Lesson 09](https://github.com/dotnet-presentations
 
 From the repository root, generate the deployment for inspection without Azure credentials:
 
-```powershell
+```bash
 aspire publish --non-interactive -o .artifacts/aspire-cloud
-./scripts/TestAspireCloud.ps1 -TemplateDirectory .artifacts/aspire-cloud
+dotnet run --file scripts/TestAspireCloud.cs -- .artifacts/aspire-cloud
 ```
 
-Install Bicep with `az bicep install`, or pass a standalone executable to the verifier with `-Bicep`. The verifier compiles the templates and inspects their ingress, readiness, scaling, registry identity and secret references.
+Install Bicep with `az bicep install`, or pass a standalone executable as the verifier's second argument. The verifier compiles the templates and inspects their ingress, readiness, scaling, registry identity and secret references.
 
 For the existing Azure demo, use the verified deployment entry point below. It reads the untracked launcher setup, resolves the registry, checks the hosted databases using verified TLS, signs in the dedicated service account, verifies its token signature and scope, and derives the approved service subject. The deploy option supplies validated values in the child environment and invokes `aspire deploy --environment Production --non-interactive`. It assigns a fresh credential-version marker so secret rotations start new revisions.
 
@@ -48,7 +48,7 @@ when the required launcher configuration was absent. See the [Aspire implementat
 and [its CI checks](https://github.com/NewWaveOwl/TravelTracker/actions/runs/47254608391).
 
 Aspire published the Bicep templates for all seven applications.
-TestAspireCloud.ps1 verified ingress, readiness, registry access and secure
+TestAspireCloud.cs verified ingress, readiness, registry access and secure
 parameter references. Azure what-if with placeholder credentials and existing
 images targeted one existing app per template and reported no deletions.
 The seven ready revisions and their registry image digests were captured for

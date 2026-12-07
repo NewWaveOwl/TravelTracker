@@ -44,7 +44,7 @@ user info or query strings, shell history, or diagnostic output.
 The [PR workflow](../.github/workflows/ci.yml) uses a disposable runner-local
 PostgreSQL instance and fake auth fixtures, so ordinary PR validation needs no
 live secrets. The host-smoke script sets the Testing environment explicitly.
-Run `pwsh -File scripts/TestTrackedConfiguration.ps1` to run the CI check for
+Run `dotnet run --file scripts/TestTrackedConfiguration.cs` to run the CI check for
 tracked appsettings and launch profiles. It rejects configured connection
 strings, known credential fields, private key material, JWTs and credentials
 embedded in URLs without printing configuration values. Supply database

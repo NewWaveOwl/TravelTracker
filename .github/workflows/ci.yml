@@ -55,11 +55,9 @@ jobs:
           dotnet tool install Aspire.Cli --version 17.0.0 --tool-path "$RUNNER_TEMP/aspire-cli"
           "$RUNNER_TEMP/aspire-cli/aspire" publish --apphost src/TravelTracker.AppHost/TravelTracker.AppHost.csproj --non-interactive -o "$RUNNER_TEMP/azure-templates"
       - name: Verify Azure ingress, readiness and secret references
-        shell: pwsh
         run: |
           az bicep install --only-show-errors
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./scripts/TestAspireCloud.ps1 -TemplateDirectory "$env:RUNNER_TEMP/azure-templates"
+          dotnet run --file scripts/TestAspireCloud.cs -- "$RUNNER_TEMP/azure-templates"
       - name: Verify Azure session, deployment mode, and migration inventory
         run: |
           dotnet run --file scripts/TestAzureDeployment.cs
@@ -91,8 +89,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Check tracked configuration for credentials
-        shell: pwsh
-        run: ./scripts/TestTrackedConfiguration.ps1
+        run: dotnet run --file scripts/TestTrackedConfiguration.cs
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
